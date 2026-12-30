@@ -8,6 +8,7 @@ struct WallpaperSurfaceView: View {
     let isPaused: Bool
     let isMuted: Bool
     let isThumbnail: Bool
+    var maxFPS: Int = 30
     let reloadToken: Int
 
     var body: some View {
@@ -15,13 +16,7 @@ struct WallpaperSurfaceView: View {
             ZStack {
                 Color(hex: adjustments.backdropHex)
 
-                contentLayer(size: geo.size)
-                    .brightness(adjustments.brightness)
-                    .contrast(adjustments.contrast)
-                    .saturation(adjustments.saturation)
-                    .hueRotation(.degrees(adjustments.hueRotation))
-                    .blur(radius: isThumbnail ? min(adjustments.blurRadius * 0.4, 8) : adjustments.blurRadius)
-                    .opacity(adjustments.opacity)
+                gradedContent(size: geo.size)
 
                 if adjustments.tintStrength > 0.005 {
                     Color(hex: adjustments.tintHex)
@@ -47,6 +42,24 @@ struct WallpaperSurfaceView: View {
         }
     }
 
+    /// Only attach GPU color/blur passes when values actually differ from neutral defaults.
+    /// Unadjusted wallpapers skip offscreen CoreAnimation flattening completely.
+    @ViewBuilder
+    private func gradedContent(size: CGSize) -> some View {
+        let base = contentLayer(size: size)
+        let b1 = abs(adjustments.brightness) > 0.002 ? AnyView(base.brightness(adjustments.brightness)) : AnyView(base)
+        let b2 = abs(adjustments.contrast - 1.0) > 0.005 ? AnyView(b1.contrast(adjustments.contrast)) : b1
+        let b3 = abs(adjustments.saturation - 1.0) > 0.005 ? AnyView(b2.saturation(adjustments.saturation)) : b2
+        let b4 = abs(adjustments.hueRotation) > 0.5 ? AnyView(b3.hueRotation(.degrees(adjustments.hueRotation))) : b3
+        let blurAmt = isThumbnail ? min(adjustments.blurRadius * 0.4, 8) : adjustments.blurRadius
+        let b5 = blurAmt > 0.05 ? AnyView(b4.blur(radius: blurAmt)) : b4
+        if abs(adjustments.opacity - 1.0) > 0.005 {
+            b5.opacity(adjustments.opacity)
+        } else {
+            b5
+        }
+    }
+
     @ViewBuilder
     private func contentLayer(size: CGSize) -> some View {
         switch kind {
@@ -55,28 +68,38 @@ struct WallpaperSurfaceView: View {
                 url: sourceURL,
                 adjustments: adjustments,
                 isPaused: isPaused,
-                isThumbnail: isThumbnail
+                isThumbnail: isThumbnail,
+                maxFPS: maxFPS
             )
             .id(itemID)
         case .web:
-            WebNSView(
+            let needsTransform = adjustments.flipHorizontal || adjustments.flipVertical
+            let needsOffset = abs(adjustments.offsetX) > 0.002 || abs(adjustments.offsetY) > 0.002
+            let web = WebNSView(
                 url: sourceURL,
                 adjustments: adjustments,
                 isPaused: isPaused,
                 isMuted: isMuted,
                 isThumbnail: isThumbnail,
+                maxFPS: maxFPS,
                 reloadToken: reloadToken
             )
             .id(itemID)
-            .scaleEffect(
-                x: adjustments.flipHorizontal ? -1 : 1,
-                y: adjustments.flipVertical ? -1 : 1
-            )
-            .offset(
-                x: adjustments.offsetX * size.width * 0.35,
-                y: adjustments.offsetY * size.height * 0.35
-            )
-            .allowsHitTesting(!isThumbnail && adjustments.interactiveMode)
+            if needsTransform || needsOffset {
+                web
+                    .scaleEffect(
+                        x: adjustments.flipHorizontal ? -1 : 1,
+                        y: adjustments.flipVertical ? -1 : 1
+                    )
+                    .offset(
+                        x: adjustments.offsetX * size.width * 0.35,
+                        y: adjustments.offsetY * size.height * 0.35
+                    )
+                    .allowsHitTesting(!isThumbnail && adjustments.interactiveMode)
+            } else {
+                web
+                    .allowsHitTesting(!isThumbnail && adjustments.interactiveMode)
+            }
         }
     }
 }

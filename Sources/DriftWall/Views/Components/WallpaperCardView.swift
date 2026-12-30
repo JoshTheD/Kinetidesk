@@ -1,5 +1,83 @@
 import SwiftUI
 
+struct CachedThumbnailView: View {
+    let item: WallpaperItem
+    let sourceURL: URL?
+    @ObservedObject private var snapshotCache = WebSnapshotCache.shared
+
+    var body: some View {
+        ZStack {
+            Color(hex: item.adjustments.backdropHex)
+
+            if let url = sourceURL {
+                switch item.kind {
+                case .gif:
+                    GIFNSView(
+                        url: url,
+                        adjustments: item.adjustments,
+                        isPaused: true,
+                        isThumbnail: true,
+                        maxFPS: 15
+                    )
+                case .web:
+                    let _ = snapshotCache.version
+                    if let img = snapshotCache.thumbnail(for: url) {
+                        Image(nsImage: img)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        webPlaceholder
+                    }
+                }
+            } else {
+                VStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundColor(DWTheme.warning)
+                    Text("Source missing")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(DWTheme.textSecondary)
+                }
+            }
+        }
+        .clipped()
+    }
+
+    private var webPlaceholder: some View {
+        ZStack {
+            LinearGradient(
+                colors: placeholderGradientColors,
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            VStack(spacing: 6) {
+                Image(systemName: item.isBundledPreset ? "sparkles" : "globe")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundColor(.white.opacity(0.72))
+                Text(item.subtitleText)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(.white.opacity(0.55))
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+            }
+        }
+    }
+
+    private var placeholderGradientColors: [Color] {
+        switch item.source {
+        case "aurora_drift.html":
+            return [Color(hex: "#071429"), Color(hex: "#0C4E52")]
+        case "neon_synth_grid.html":
+            return [Color(hex: "#19083A"), Color(hex: "#9E1F63")]
+        case "minimal_glass_clock.html":
+            return [Color(hex: "#121C3A"), Color(hex: "#0D3B4C")]
+        case "rainy_lofi_window.html":
+            return [Color(hex: "#0E162B"), Color(hex: "#33223A")]
+        default:
+            return [Color(hex: "#12192A"), Color(hex: "#1E2642")]
+        }
+    }
+}
+
 struct WallpaperCardView: View {
     let item: WallpaperItem
     let sourceURL: URL?
@@ -18,33 +96,27 @@ struct WallpaperCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topLeading) {
-                if let url = sourceURL {
+                // Zero persistent WKWebViews in the gallery grid!
+                // Web cards show cached static PNG snapshots; GIF cards animate only on hover at 15 FPS.
+                if item.kind == .gif, isHovered, let url = sourceURL {
                     WallpaperSurfaceView(
                         itemID: item.id,
-                        kind: item.kind,
+                        kind: .gif,
                         sourceURL: url,
                         adjustments: item.adjustments,
-                        isPaused: !isHovered,
+                        isPaused: false,
                         isMuted: true,
-                        isThumbnail: item.kind == .gif ? !isHovered : true,
+                        isThumbnail: false,
+                        maxFPS: 15,
                         reloadToken: 0
                     )
                 } else {
-                    ZStack {
-                        DWTheme.bgElevated
-                        VStack(spacing: 6) {
-                            Image(systemName: "exclamationmark.triangle")
-                                .foregroundColor(DWTheme.warning)
-                            Text("Source missing")
-                                .font(.system(size: 10.5))
-                                .foregroundColor(DWTheme.textSecondary)
-                        }
-                    }
+                    CachedThumbnailView(item: item, sourceURL: sourceURL)
                 }
 
                 // Subtle bottom readability gradient
                 LinearGradient(
-                    colors: [Color.clear, Color.black.opacity(0.65)],
+                    colors: [Color.clear, Color.black.opacity(0.62)],
                     startPoint: .center,
                     endPoint: .bottom
                 )
@@ -134,14 +206,9 @@ struct WallpaperCardView: View {
                     lineWidth: isSelected ? 1.8 : 1.0
                 )
         )
-        .shadow(
-            color: isSelected ? DWTheme.accent.opacity(0.22) : Color.black.opacity(isHovered ? 0.35 : 0.18),
-            radius: isSelected ? 12 : (isHovered ? 10 : 5),
-            y: 3
-        )
-        .scaleEffect(isHovered ? 1.015 : 1.0)
-        .animation(.spring(response: 0.22, dampingFraction: 0.8), value: isHovered)
-        .animation(.easeOut(duration: 0.15), value: isSelected)
+        .scaleEffect(isHovered ? 1.012 : 1.0)
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .animation(.easeOut(duration: 0.14), value: isSelected)
         .onHover { hovering in
             isHovered = hovering
         }

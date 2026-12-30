@@ -29,8 +29,8 @@ final class GIFDecoder {
     }
 
     private init() {
-        cache.countLimit = 10
-        cache.totalCostLimit = 220 * 1024 * 1024 // ~220 MB decoded cache ceiling
+        cache.countLimit = 6
+        cache.totalCostLimit = 140 * 1024 * 1024 // ~140 MB decoded cache ceiling
     }
 
     func metadata(for url: URL) -> GIFMetadata? {
@@ -90,6 +90,7 @@ final class GIFDecoder {
 
         let frameOptions: [CFString: Any] = [
             kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceShouldAllowFloat: false,
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxDim

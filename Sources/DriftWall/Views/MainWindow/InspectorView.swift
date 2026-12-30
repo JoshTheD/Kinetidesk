@@ -13,6 +13,7 @@ struct InspectorView: View {
     @State private var reloadToken: Int = 0
     @State private var tintColor: Color = Color(hex: "#00D4FF")
     @State private var backdropColor: Color = Color(hex: "#090B11")
+    @State private var isAppActive: Bool = NSApp.isActive
 
     private var selectedIndex: Int? {
         guard let id = selectedID else { return nil }
@@ -48,6 +49,12 @@ struct InspectorView: View {
             }
         }
         .background(DWTheme.bgPanel)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            isAppActive = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            isAppActive = false
+        }
     }
 
     private func syncDraftFields(from item: WallpaperItem) {
@@ -87,9 +94,10 @@ struct InspectorView: View {
                             kind: item.kind,
                             sourceURL: url,
                             adjustments: item.adjustments,
-                            isPaused: false,
+                            isPaused: !isAppActive || engine.isEffectivelyPaused,
                             isMuted: true,
                             isThumbnail: false,
+                            maxFPS: min(store.settings.performanceProfile.maxFPS, 30),
                             reloadToken: reloadToken
                         )
                     } else {
@@ -659,6 +667,7 @@ struct InspectorView: View {
         binding.wrappedValue = copy
         draftURL = normalized.absoluteString
         reloadToken += 1
+        WebSnapshotCache.shared.invalidate(for: normalized)
         store.showToast("Updated website URL")
     }
 

@@ -202,28 +202,13 @@ struct GalleryView: View {
     @ViewBuilder
     private func activeHeroStrip(item: WallpaperItem) -> some View {
         HStack(spacing: 14) {
-            ZStack {
-                if let url = store.resolveURL(for: item) {
-                    WallpaperSurfaceView(
-                        itemID: item.id,
-                        kind: item.kind,
-                        sourceURL: url,
-                        adjustments: item.adjustments,
-                        isPaused: engine.isEffectivelyPaused,
-                        isMuted: true,
-                        isThumbnail: false,
-                        reloadToken: 0
-                    )
-                } else {
-                    DWTheme.bgElevated
-                }
-            }
-            .frame(width: 126, height: 74)
-            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .stroke(DWTheme.accent.opacity(0.45), lineWidth: 1)
-            )
+            CachedThumbnailView(item: item, sourceURL: store.resolveURL(for: item))
+                .frame(width: 126, height: 74)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(DWTheme.accent.opacity(0.45), lineWidth: 1)
+                )
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {

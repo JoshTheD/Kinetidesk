@@ -215,14 +215,32 @@ struct SidebarView: View {
                 .buttonStyle(DWSecondaryButtonStyle(compact: true))
                 .help(store.settings.globalMuted ? "Unmute Audio" : "Mute Audio")
 
+                Button {
+                    let all = PerformanceProfile.allCases
+                    if let idx = all.firstIndex(of: store.settings.performanceProfile) {
+                        store.settings.performanceProfile = all[(idx + 1) % all.count]
+                        store.saveSettings()
+                        store.showToast("Performance: \(store.settings.performanceProfile.label)")
+                    }
+                } label: {
+                    Text(store.settings.performanceProfile.shortLabel)
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(DWTheme.accent)
+                }
+                .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                .help("Cycle FPS cap (15 / 30 / 60 FPS)")
+
                 Spacer()
 
                 Button {
                     showingSettings = true
                 } label: {
-                    Label("Settings", systemImage: "gearshape.fill")
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 12))
+                        .frame(width: 28, height: 28)
                 }
                 .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                .help("Settings")
             }
             .padding(12)
         }

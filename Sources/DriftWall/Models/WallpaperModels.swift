@@ -123,6 +123,46 @@ enum InspectorTab: String, CaseIterable, Identifiable {
     }
 }
 
+enum PerformanceProfile: String, Codable, CaseIterable, Identifiable {
+    case eco
+    case balanced
+    case smooth
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .eco: return "Eco (15 FPS)"
+        case .balanced: return "Balanced (30 FPS)"
+        case .smooth: return "Smooth (60 FPS)"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .eco: return "15 FPS"
+        case .balanced: return "30 FPS"
+        case .smooth: return "60 FPS"
+        }
+    }
+
+    var maxFPS: Int {
+        switch self {
+        case .eco: return 15
+        case .balanced: return 30
+        case .smooth: return 60
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .eco: return "Lowest GPU & battery draw for background motion"
+        case .balanced: return "Smooth wallpaper motion with low GPU usage (recommended)"
+        case .smooth: return "Full 60 FPS animation (higher GPU & power draw)"
+        }
+    }
+}
+
 struct WallpaperAdjustments: Codable, Equatable, Hashable {
     // Layout & transform
     var fitMode: FitMode = .fill
@@ -233,6 +273,7 @@ struct AppSettings: Codable, Equatable {
     var globalMuted: Bool = true
     var mirrorAllDisplays: Bool = true
     var autoApplyChanges: Bool = true
+    var performanceProfile: PerformanceProfile = .balanced
     var pauseOnBattery: Bool = false
     var pauseOnLowPowerMode: Bool = true
     var pauseOnFullscreen: Bool = true
@@ -245,6 +286,28 @@ struct AppSettings: Codable, Equatable {
     var lastSelectedDisplayKey: String = "ALL"
 
     static let allDisplaysKey = "ALL"
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        isWallpaperEnabled = try c.decodeIfPresent(Bool.self, forKey: .isWallpaperEnabled) ?? true
+        globalPaused = try c.decodeIfPresent(Bool.self, forKey: .globalPaused) ?? false
+        globalMuted = try c.decodeIfPresent(Bool.self, forKey: .globalMuted) ?? true
+        mirrorAllDisplays = try c.decodeIfPresent(Bool.self, forKey: .mirrorAllDisplays) ?? true
+        autoApplyChanges = try c.decodeIfPresent(Bool.self, forKey: .autoApplyChanges) ?? true
+        performanceProfile = try c.decodeIfPresent(PerformanceProfile.self, forKey: .performanceProfile) ?? .balanced
+        pauseOnBattery = try c.decodeIfPresent(Bool.self, forKey: .pauseOnBattery) ?? false
+        pauseOnLowPowerMode = try c.decodeIfPresent(Bool.self, forKey: .pauseOnLowPowerMode) ?? true
+        pauseOnFullscreen = try c.decodeIfPresent(Bool.self, forKey: .pauseOnFullscreen) ?? true
+        rotationEnabled = try c.decodeIfPresent(Bool.self, forKey: .rotationEnabled) ?? false
+        rotationIntervalMinutes = try c.decodeIfPresent(Int.self, forKey: .rotationIntervalMinutes) ?? 15
+        rotationShuffle = try c.decodeIfPresent(Bool.self, forKey: .rotationShuffle) ?? false
+        rotationScope = try c.decodeIfPresent(RotationScope.self, forKey: .rotationScope) ?? .favorites
+        keepRunningInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepRunningInMenuBar) ?? true
+        activeWallpaperByDisplay = try c.decodeIfPresent([String: UUID].self, forKey: .activeWallpaperByDisplay) ?? [:]
+        lastSelectedDisplayKey = try c.decodeIfPresent(String.self, forKey: .lastSelectedDisplayKey) ?? "ALL"
+    }
 }
 
 struct DisplayInfo: Identifiable, Equatable {

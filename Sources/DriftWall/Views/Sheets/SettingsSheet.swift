@@ -52,9 +52,31 @@ struct SettingsSheet: View {
 
                     settingsCard {
                         DWSectionHeader(title: "Smart Playback Rules", icon: "bolt.shield.fill")
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Performance Mode")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(DWTheme.textPrimary)
+                                Spacer()
+                                Text(store.settings.performanceProfile.shortLabel)
+                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(DWTheme.accent)
+                            }
+                            Picker("", selection: binding(\.performanceProfile)) {
+                                ForEach(PerformanceProfile.allCases) { profile in
+                                    Text(profile.label).tag(profile)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            Text(store.settings.performanceProfile.description)
+                                .font(.system(size: 10.5))
+                                .foregroundColor(DWTheme.textSecondary)
+                        }
+                        Divider().background(DWTheme.border)
                         DWToggleRow(
-                            title: "Pause When App Is Fullscreen",
-                            subtitle: "Saves GPU & CPU automatically during games or fullscreen video",
+                            title: "Pause When App Covers Screen",
+                            subtitle: "Saves GPU & CPU during fullscreen or maximized apps",
                             isOn: binding(\.pauseOnFullscreen)
                         )
                         DWToggleRow(

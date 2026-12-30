@@ -9,6 +9,16 @@ final class WallpaperDesktopWindow: NSWindow {
     override var canBecomeMain: Bool { false }
 }
 
+private struct RenderSignature: Equatable {
+    let itemID: UUID
+    let sourceURL: URL
+    let adjustments: WallpaperAdjustments
+    let isPaused: Bool
+    let isMuted: Bool
+    let maxFPS: Int
+    let frame: CGRect
+}
+
 @MainActor
 final class WallpaperEngine: ObservableObject {
     @Published private(set) var displays: [DisplayInfo] = []
@@ -19,10 +29,13 @@ final class WallpaperEngine: ObservableObject {
     private let manageDesktopWindows: Bool
     private var windowsByScreenID: [String: WallpaperDesktopWindow] = [:]
     private var hostingByScreenID: [String: NSHostingView<AnyView>] = [:]
+    private var lastSignatureByScreenID: [String: RenderSignature] = [:]
     private var cancellables = Set<AnyCancellable>()
     private var monitorTimer: Timer?
     private var rotationTimer: Timer?
     private var screenObserver: NSObjectProtocol?
+    private var workspaceObservers: [NSObjectProtocol] = []
+    private var isSystemSuspended = false
 
     init(store: WallpaperStore, manageDesktopWindows: Bool = true) {
         self.store = store
@@ -38,6 +51,10 @@ final class WallpaperEngine: ObservableObject {
     deinit {
         if let obs = screenObserver {
             NotificationCenter.default.removeObserver(obs)
+        }
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        for obs in workspaceObservers {
+            wsCenter.removeObserver(obs)
         }
         monitorTimer?.invalidate()
         rotationTimer?.invalidate()
@@ -73,6 +90,38 @@ final class WallpaperEngine: ObservableObject {
                 self?.refreshDisplays()
                 self?.syncAllDesktopWindows()
             }
+        }
+
+        // Immediately pause GPU rendering when display sleeps or user switches/locks session.
+        let wsCenter = NSWorkspace.shared.notificationCenter
+        let sleepNames: [Notification.Name] = [
+            NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.willSleepNotification,
+            NSWorkspace.sessionDidResignActiveNotification
+        ]
+        for name in sleepNames {
+            let obs = wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.isSystemSuspended = true
+                    self?.evaluateAutoPause()
+                }
+            }
+            workspaceObservers.append(obs)
+        }
+
+        let wakeNames: [Notification.Name] = [
+            NSWorkspace.screensDidWakeNotification,
+            NSWorkspace.didWakeNotification,
+            NSWorkspace.sessionDidBecomeActiveNotification
+        ]
+        for name in wakeNames {
+            let obs = wsCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.isSystemSuspended = false
+                    self?.evaluateAutoPause()
+                }
+            }
+            workspaceObservers.append(obs)
         }
     }
 
@@ -197,7 +246,7 @@ final class WallpaperEngine: ObservableObject {
     // MARK: - Effective Playback State
 
     var isEffectivelyPaused: Bool {
-        store.settings.globalPaused || autoPausedReason != nil || !store.settings.isWallpaperEnabled
+        store.settings.globalPaused || autoPausedReason != nil || !store.settings.isWallpaperEnabled || isSystemSuspended
     }
 
     // MARK: - Desktop Window Management
@@ -222,33 +271,60 @@ final class WallpaperEngine: ObservableObject {
             win.close()
             windowsByScreenID.removeValue(forKey: screenID)
             hostingByScreenID.removeValue(forKey: screenID)
+            lastSignatureByScreenID.removeValue(forKey: screenID)
         }
 
+        let targetFPS = store.settings.performanceProfile.maxFPS
         var shownAny = false
+
         for screen in currentScreens {
             let sID = Self.screenID(for: screen)
             guard let item = activeWallpaper(for: sID),
                   let resolvedURL = store.resolveURL(for: item) else {
                 windowsByScreenID[sID]?.orderOut(nil)
+                lastSignatureByScreenID.removeValue(forKey: sID)
                 continue
             }
 
+            let effectiveMuted = store.settings.globalMuted || item.adjustments.muteAudio
+            let effectivePaused = isEffectivelyPaused
+            let sig = RenderSignature(
+                itemID: item.id,
+                sourceURL: resolvedURL,
+                adjustments: item.adjustments,
+                isPaused: effectivePaused,
+                isMuted: effectiveMuted,
+                maxFPS: targetFPS,
+                frame: screen.frame
+            )
+
+            // Skip expensive NSHostingView.rootView rebuilds when nothing affecting this screen changed!
+            if lastSignatureByScreenID[sID] == sig, windowsByScreenID[sID] != nil {
+                shownAny = true
+                continue
+            }
+            lastSignatureByScreenID[sID] = sig
+
             let window = windowForScreen(screen, screenID: sID)
-            window.setFrame(screen.frame, display: true)
+            if window.frame != screen.frame {
+                window.setFrame(screen.frame, display: true)
+            }
 
             let interactive = (item.kind == .web) && item.adjustments.interactiveMode
-            window.ignoresMouseEvents = !interactive
+            if window.ignoresMouseEvents == interactive {
+                window.ignoresMouseEvents = !interactive
+            }
 
-            let effectiveMuted = store.settings.globalMuted || item.adjustments.muteAudio
             let rootView = AnyView(
                 WallpaperSurfaceView(
                     itemID: item.id,
                     kind: item.kind,
                     sourceURL: resolvedURL,
                     adjustments: item.adjustments,
-                    isPaused: isEffectivelyPaused,
+                    isPaused: effectivePaused,
                     isMuted: effectiveMuted,
                     isThumbnail: false,
+                    maxFPS: targetFPS,
                     reloadToken: 0
                 )
                 .frame(width: screen.frame.width, height: screen.frame.height)
@@ -314,17 +390,21 @@ final class WallpaperEngine: ObservableObject {
         }
         windowsByScreenID.removeAll()
         hostingByScreenID.removeAll()
+        lastSignatureByScreenID.removeAll()
     }
 
     // MARK: - Smart Power & Fullscreen Monitoring
 
     private func startMonitoring() {
         monitorTimer?.invalidate()
-        monitorTimer = Timer.scheduledTimer(withTimeInterval: 2.5, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 4.0, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.evaluateAutoPause()
             }
         }
+        timer.tolerance = 1.5
+        monitorTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     private func rebuildRotationTimer() {
@@ -332,23 +412,28 @@ final class WallpaperEngine: ObservableObject {
         rotationTimer = nil
         guard store.settings.rotationEnabled else { return }
         let seconds = TimeInterval(max(1, store.settings.rotationIntervalMinutes) * 60)
-        rotationTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self = self, !self.store.settings.globalPaused, self.store.settings.isWallpaperEnabled else { return }
                 self.rotateNext()
             }
         }
+        timer.tolerance = min(15.0, seconds * 0.1)
+        rotationTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     private func evaluateAutoPause() {
         var reason: String?
 
-        if store.settings.pauseOnLowPowerMode && ProcessInfo.processInfo.isLowPowerModeEnabled {
+        if isSystemSuspended {
+            reason = "Display Asleep"
+        } else if store.settings.pauseOnLowPowerMode && ProcessInfo.processInfo.isLowPowerModeEnabled {
             reason = "Low Power Mode"
         } else if store.settings.pauseOnBattery && Self.isRunningOnBattery() {
             reason = "On Battery"
-        } else if store.settings.pauseOnFullscreen && Self.isAnotherAppFullscreen() {
-            reason = "Fullscreen App"
+        } else if store.settings.pauseOnFullscreen && Self.isScreenCoveredByFullscreenOrMaximizedApp() {
+            reason = "Fullscreen / Maximized App"
         }
 
         if reason != autoPausedReason {
@@ -372,9 +457,10 @@ final class WallpaperEngine: ObservableObject {
         return false
     }
 
-    private static func isAnotherAppFullscreen() -> Bool {
+    private static func isScreenCoveredByFullscreenOrMaximizedApp() -> Bool {
         let myPID = ProcessInfo.processInfo.processIdentifier
-        guard let mainFrame = NSScreen.main?.frame else { return false }
+        guard let mainVisible = NSScreen.main?.visibleFrame,
+              let mainFrame = NSScreen.main?.frame else { return false }
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let windowList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
             return false
@@ -383,8 +469,8 @@ final class WallpaperEngine: ObservableObject {
         for info in windowList {
             guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
                   let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != myPID,
+                  let alpha = info[kCGWindowAlpha as String] as? Double, alpha > 0.9,
                   let boundsDict = info[kCGWindowBounds as String] as? [String: CGFloat],
-                  let x = boundsDict["X"], let y = boundsDict["Y"],
                   let w = boundsDict["Width"], let h = boundsDict["Height"] else {
                 continue
             }
@@ -392,8 +478,10 @@ final class WallpaperEngine: ObservableObject {
             if owner == "Window Server" || owner == "Dock" || owner == "Finder" {
                 continue
             }
-            let rect = CGRect(x: x, y: y, width: w, height: h)
-            if rect.width >= mainFrame.width - 2 && rect.height >= mainFrame.height - 2 {
+            // Match either true fullscreen or maximized windows covering ≥94% of the desktop
+            let coversMain = (w >= mainFrame.width - 4 && h >= mainFrame.height - 4)
+            let coversVisible = (w >= mainVisible.width * 0.95 && h >= mainVisible.height * 0.94)
+            if coversMain || coversVisible {
                 return true
             }
         }

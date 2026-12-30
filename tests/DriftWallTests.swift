@@ -299,14 +299,14 @@ private func runRendererTests() {
     let jsDone = waitOnMain(timeout: 3.0) { !jsResult.isEmpty }
     check("WKWebView injects CSS & custom JS", jsDone && jsResult == "ok:42", "result='\(jsResult)'")
 
-    // Verify pause CSS injection
-    webCtrl.update(url: htmlURL, adjustments: webAdj, isPaused: true, isMuted: true, reloadToken: 0)
-    var pauseStyleFound: Bool?
-    webCtrl.webView.evaluateJavaScript("Boolean(document.getElementById('driftwall-pause-css'))") { val, _ in
-        pauseStyleFound = val as? Bool
+    // Verify pause CSS injection + true rAF pause bridge
+    webCtrl.update(url: htmlURL, adjustments: webAdj, isPaused: true, isMuted: true, maxFPS: 15, reloadToken: 0)
+    var pauseState: String = ""
+    webCtrl.webView.evaluateJavaScript("Boolean(document.getElementById('driftwall-pause-css')) + ':' + Boolean(window.__dwPaused) + ':' + window.__dwTargetFPS") { val, _ in
+        if let s = val as? String { pauseState = s }
     }
-    let pDone = waitOnMain(timeout: 3.0) { pauseStyleFound != nil }
-    check("WKWebView injects pause animation CSS when paused", pDone && pauseStyleFound == true)
+    let pDone = waitOnMain(timeout: 3.0) { !pauseState.isEmpty }
+    check("WKWebView pauses CSS & rAF bridge at 15 FPS", pDone && pauseState == "true:true:15", "state='\(pauseState)'")
 }
 
 @MainActor

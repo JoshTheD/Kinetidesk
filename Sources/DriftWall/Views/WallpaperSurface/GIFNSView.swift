@@ -10,6 +10,7 @@ final class GIFCanvasNSView: NSView {
     private var timer: Timer?
 
     private var playbackSpeed: Double = 1.0
+    private var maxFPS: Int = 30
     private var isPaused: Bool = false
     private var isThumbnail: Bool = false
     private var fitMode: FitMode = .fill
@@ -18,6 +19,7 @@ final class GIFCanvasNSView: NSView {
     private var offsetY: Double = 0.0
     private var flipH: Bool = false
     private var flipV: Bool = false
+    private var lastBoundsSize: CGSize = .zero
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -27,6 +29,7 @@ final class GIFCanvasNSView: NSView {
 
         imageLayer.contentsGravity = .resizeAspectFill
         imageLayer.masksToBounds = true
+        imageLayer.shouldRasterize = false
         imageLayer.actions = [
             "contents": NSNull(),
             "transform": NSNull(),
@@ -46,7 +49,9 @@ final class GIFCanvasNSView: NSView {
 
     override func layout() {
         super.layout()
-        applyGeometry()
+        if bounds.size != lastBoundsSize {
+            applyGeometry()
+        }
     }
 
     func configure(
@@ -58,10 +63,26 @@ final class GIFCanvasNSView: NSView {
         flipH: Bool,
         flipV: Bool,
         playbackSpeed: Double,
+        maxFPS: Int = 30,
         isPaused: Bool,
         isThumbnail: Bool
     ) {
         let needsReload = (loadedURL != url) || (self.isThumbnail != isThumbnail && !isThumbnail)
+        let geometryChanged = (
+            self.fitMode != fitMode ||
+            abs(self.zoom - zoom) > 0.001 ||
+            abs(self.offsetX - offsetX) > 0.001 ||
+            abs(self.offsetY - offsetY) > 0.001 ||
+            self.flipH != flipH ||
+            self.flipV != flipV
+        )
+        let playbackChanged = (
+            self.isPaused != isPaused ||
+            self.maxFPS != maxFPS ||
+            abs(self.playbackSpeed - max(0.1, min(4.0, playbackSpeed))) > 0.001 ||
+            self.isThumbnail != isThumbnail
+        )
+
         self.fitMode = fitMode
         self.zoom = zoom
         self.offsetX = offsetX
@@ -69,10 +90,13 @@ final class GIFCanvasNSView: NSView {
         self.flipH = flipH
         self.flipV = flipV
         self.playbackSpeed = max(0.1, min(4.0, playbackSpeed))
+        self.maxFPS = max(10, min(60, maxFPS))
         self.isPaused = isPaused
         self.isThumbnail = isThumbnail
 
-        applyGeometry()
+        if geometryChanged || needsReload {
+            applyGeometry()
+        }
 
         if needsReload {
             loadedURL = url
@@ -99,7 +123,7 @@ final class GIFCanvasNSView: NSView {
                     self.updatePlayback()
                 }
             }
-        } else {
+        } else if playbackChanged {
             updatePlayback()
         }
     }
@@ -109,6 +133,7 @@ final class GIFCanvasNSView: NSView {
         CATransaction.setDisableActions(true)
 
         let b = bounds
+        lastBoundsSize = b.size
         let centerX = b.midX + CGFloat(offsetX) * b.width * 0.45
         let centerY = b.midY - CGFloat(offsetY) * b.height * 0.45
 
@@ -141,21 +166,32 @@ final class GIFCanvasNSView: NSView {
 
     private func scheduleNextFrame() {
         guard !isPaused, let gif = decoded, gif.frames.count > 1 else { return }
+        let minInterval = 1.0 / Double(maxFPS)
         let rawDelay = gif.delays[currentFrameIndex % gif.delays.count]
-        let adjusted = max(0.016, rawDelay / playbackSpeed)
+        let targetDelay = max(minInterval, rawDelay / playbackSpeed)
 
-        timer = Timer.scheduledTimer(withTimeInterval: adjusted, repeats: false) { [weak self] _ in
+        // Skip intermediate frames if maxFPS cap is slower than the GIF's native frame rate
+        var steps = 1
+        var accumulated = rawDelay / playbackSpeed
+        while accumulated < targetDelay && steps < gif.frames.count {
+            let nextIdx = (currentFrameIndex + steps) % gif.frames.count
+            accumulated += gif.delays[nextIdx] / playbackSpeed
+            steps += 1
+        }
+        let adjusted = max(minInterval, accumulated)
+
+        let nextTimer = Timer(timeInterval: adjusted, repeats: false) { [weak self] _ in
             guard let self = self, !self.isPaused, let gif = self.decoded else { return }
-            self.currentFrameIndex = (self.currentFrameIndex + 1) % gif.frames.count
+            self.currentFrameIndex = (self.currentFrameIndex + steps) % gif.frames.count
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             self.imageLayer.contents = gif.frames[self.currentFrameIndex]
             CATransaction.commit()
             self.scheduleNextFrame()
         }
-        if let timer = timer {
-            RunLoop.main.add(timer, forMode: .common)
-        }
+        nextTimer.tolerance = min(0.012, adjusted * 0.15)
+        timer = nextTimer
+        RunLoop.main.add(nextTimer, forMode: .common)
     }
 
     private func stopTimer() {
@@ -169,6 +205,7 @@ struct GIFNSView: NSViewRepresentable {
     let adjustments: WallpaperAdjustments
     let isPaused: Bool
     let isThumbnail: Bool
+    let maxFPS: Int
 
     func makeNSView(context: Context) -> GIFCanvasNSView {
         GIFCanvasNSView()
@@ -184,6 +221,7 @@ struct GIFNSView: NSViewRepresentable {
             flipH: adjustments.flipHorizontal,
             flipV: adjustments.flipVertical,
             playbackSpeed: adjustments.playbackSpeed,
+            maxFPS: maxFPS,
             isPaused: isPaused,
             isThumbnail: isThumbnail
         )

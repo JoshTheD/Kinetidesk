@@ -11,6 +11,9 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
     private var lastHideScrollbars: Bool = true
     private var lastMuted: Bool = true
     private var lastPaused: Bool = false
+    private var lastTargetFPS: Int = 30
+    private var lastScrollX: Double = 0.0
+    private var lastScrollY: Double = 0.0
     private var lastReloadToken: Int = 0
     private var autoRefreshTimer: Timer?
     private var currentRefreshSeconds: Int = 0
@@ -20,12 +23,92 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
     private let mobileUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
     private let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 
+    /// Injected at document start so ANY website, canvas, or WebGL shader
+    /// obeys DriftWall's pause state and FPS cap for dramatically lower GPU load.
+    private static let frameControlScriptSource = """
+    (function() {
+      if (window.__dwBridgeInstalled) return;
+      window.__dwBridgeInstalled = true;
+      window.__dwPaused = false;
+      window.__dwTargetFPS = 30;
+
+      var nativeRAF = window.requestAnimationFrame.bind(window);
+      var nativeCancelRAF = window.cancelAnimationFrame.bind(window);
+      var pending = [];
+      var scheduledTimer = null;
+      var scheduledRAF = null;
+      var lastRun = 0;
+
+      function flush(ts) {
+        scheduledRAF = null;
+        if (window.__dwPaused) return;
+        lastRun = performance.now();
+        var batch = pending.splice(0, pending.length);
+        for (var i = 0; i < batch.length; i++) {
+          try { batch[i](ts); } catch (e) {}
+        }
+      }
+
+      function schedule() {
+        if (window.__dwPaused || scheduledRAF !== null || scheduledTimer !== null) return;
+        var fps = Math.max(5, Math.min(60, window.__dwTargetFPS || 30));
+        if (fps >= 58) {
+          scheduledRAF = nativeRAF(flush);
+          return;
+        }
+        var minMs = 1000 / fps;
+        var elapsed = performance.now() - lastRun;
+        var wait = Math.max(0, minMs - elapsed);
+        if (wait <= 2) {
+          scheduledRAF = nativeRAF(flush);
+        } else {
+          scheduledTimer = setTimeout(function() {
+            scheduledTimer = null;
+            if (!window.__dwPaused) {
+              scheduledRAF = nativeRAF(flush);
+            }
+          }, wait);
+        }
+      }
+
+      window.requestAnimationFrame = function(cb) {
+        pending.push(cb);
+        schedule();
+        return pending.length;
+      };
+
+      window.__dwSetState = function(paused, fps) {
+        window.__dwPaused = !!paused;
+        if (typeof fps === 'number' && fps > 0) {
+          window.__dwTargetFPS = fps;
+        }
+        if (window.__dwPaused) {
+          if (scheduledTimer !== null) { clearTimeout(scheduledTimer); scheduledTimer = null; }
+          if (scheduledRAF !== null) { nativeCancelRAF(scheduledRAF); scheduledRAF = null; }
+        } else if (pending.length > 0) {
+          schedule();
+        }
+        try {
+          window.dispatchEvent(new CustomEvent('driftwall:state', {
+            detail: { paused: window.__dwPaused, fps: window.__dwTargetFPS }
+          }));
+        } catch (e) {}
+      };
+    })();
+    """
+
     init(isThumbnail: Bool) {
         self.isThumbnail = isThumbnail
         let config = WKWebViewConfiguration()
-        config.mediaTypesRequiringUserActionForPlayback = []
-        config.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        config.mediaTypesRequiringUserActionForPlayback = isThumbnail ? .all : []
         config.suppressesIncrementalRendering = false
+
+        let bridgeScript = WKUserScript(
+            source: Self.frameControlScriptSource,
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: false
+        )
+        config.userContentController.addUserScript(bridgeScript)
 
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
@@ -44,8 +127,11 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
         adjustments: WallpaperAdjustments,
         isPaused: Bool,
         isMuted: Bool,
+        maxFPS: Int = 30,
         reloadToken: Int
     ) {
+        let clampedFPS = max(10, min(60, maxFPS))
+
         // User agent switch requires reload
         let uaChanged = (lastMobileUA != adjustments.useMobileUserAgent)
         if uaChanged {
@@ -59,6 +145,8 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
         if urlChanged || uaChanged || forceReload {
             loadedURL = url
             lastReloadToken = reloadToken
+            lastScrollX = adjustments.scrollX
+            lastScrollY = adjustments.scrollY
             load(url: url)
         }
 
@@ -89,14 +177,19 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
             applyMute(isMuted)
         }
 
-        // Pause/Resume animations & media
-        if lastPaused != isPaused {
+        // Pause/Resume + FPS Cap
+        if lastPaused != isPaused || lastTargetFPS != clampedFPS {
             lastPaused = isPaused
-            applyPause(isPaused)
+            lastTargetFPS = clampedFPS
+            applyPlaybackState(paused: isPaused, fps: clampedFPS)
         }
 
-        // Scroll positioning
-        applyScroll(x: adjustments.scrollX, y: adjustments.scrollY)
+        // Scroll positioning only when actually changed
+        if abs(lastScrollX - adjustments.scrollX) > 0.002 || abs(lastScrollY - adjustments.scrollY) > 0.002 {
+            lastScrollX = adjustments.scrollX
+            lastScrollY = adjustments.scrollY
+            applyScroll(x: adjustments.scrollX, y: adjustments.scrollY)
+        }
 
         // Auto-refresh interval
         if !isThumbnail && currentRefreshSeconds != adjustments.autoRefreshSeconds {
@@ -118,10 +211,13 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
         autoRefreshTimer?.invalidate()
         autoRefreshTimer = nil
         guard currentRefreshSeconds > 0 else { return }
-        autoRefreshTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(currentRefreshSeconds), repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: TimeInterval(currentRefreshSeconds), repeats: true) { [weak self] _ in
             guard let self = self, !self.lastPaused else { return }
             self.webView.reload()
         }
+        timer.tolerance = min(5.0, Double(currentRefreshSeconds) * 0.1)
+        autoRefreshTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -130,9 +226,10 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
         if !lastCustomJS.isEmpty {
             webView.evaluateJavaScript(lastCustomJS, completionHandler: nil)
         }
-        if lastPaused {
-            applyPause(true)
+        if lastScrollX > 0.002 || lastScrollY > 0.002 {
+            applyScroll(x: lastScrollX, y: lastScrollY)
         }
+        applyPlaybackState(paused: lastPaused, fps: lastTargetFPS)
     }
 
     private func applyCSS(hideScrollbars: Bool, customCSS: String) {
@@ -180,10 +277,12 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
-    private func applyPause(_ paused: Bool) {
+    private func applyPlaybackState(paused: Bool, fps: Int) {
         let js = """
         (function() {
-          var state = \(paused ? "'paused'" : "'running'");
+          if (typeof window.__dwSetState === 'function') {
+            window.__dwSetState(\(paused ? "true" : "false"), \(fps));
+          }
           var pid = 'driftwall-pause-css';
           var existing = document.getElementById(pid);
           if (\(paused ? "true" : "false")) {
@@ -235,6 +334,7 @@ struct WebNSView: NSViewRepresentable {
     let isPaused: Bool
     let isMuted: Bool
     let isThumbnail: Bool
+    let maxFPS: Int
     let reloadToken: Int
 
     func makeCoordinator() -> WebWallpaperController {
@@ -247,6 +347,7 @@ struct WebNSView: NSViewRepresentable {
             adjustments: adjustments,
             isPaused: isPaused,
             isMuted: isMuted,
+            maxFPS: maxFPS,
             reloadToken: reloadToken
         )
         return context.coordinator.webView
@@ -258,6 +359,7 @@ struct WebNSView: NSViewRepresentable {
             adjustments: adjustments,
             isPaused: isPaused,
             isMuted: isMuted,
+            maxFPS: maxFPS,
             reloadToken: reloadToken
         )
     }

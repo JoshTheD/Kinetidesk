@@ -13,21 +13,86 @@
 <canvas id="c"></canvas>
 <script>
 const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-let w, h, stars = [], t = 0, mx = 0.5, my = 0.45, tx = 0.5, ty = 0.45;
+const ctx = canvas.getContext('2d', { alpha: false });
+const bgCanvas = document.createElement('canvas');
+const bgCtx = bgCanvas.getContext('2d', { alpha: false });
+const mtnCanvas = document.createElement('canvas');
+const mtnCtx = mtnCanvas.getContext('2d');
+
+let w = 0, h = 0, stars = [], t = 0, mx = 0.5, my = 0.45, tx = 0.5, ty = 0.45;
+let bandGrads = [];
+let rafId = null;
+
+function buildStaticLayers() {
+  // Sky backdrop cached once per resize
+  const sky = bgCtx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, '#02050d');
+  sky.addColorStop(0.45, '#071429');
+  sky.addColorStop(0.8, '#0b1d33');
+  sky.addColorStop(1, '#040812');
+  bgCtx.fillStyle = sky;
+  bgCtx.fillRect(0, 0, w, h);
+
+  // Subtle ambient cursor-neutral glow baked in
+  const glow = bgCtx.createRadialGradient(w * 0.5, h * 0.45, 0, w * 0.5, h * 0.45, Math.min(w, h) * 0.55);
+  glow.addColorStop(0, 'rgba(35, 190, 210, 0.08)');
+  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  bgCtx.fillStyle = glow;
+  bgCtx.fillRect(0, 0, w, h);
+
+  // Pre-rendered mountain silhouettes
+  mtnCtx.clearRect(0, 0, w, h);
+  const layers = [
+    { color: '#070f1e', y: 0.78, amp: 0.055, f: 4.2, s: 1.0 },
+    { color: '#040812', y: 0.85, amp: 0.04, f: 6.5, s: 2.3 }
+  ];
+  for (const L of layers) {
+    mtnCtx.fillStyle = L.color;
+    mtnCtx.beginPath();
+    mtnCtx.moveTo(0, h);
+    for (let i = 0; i <= 80; i++) {
+      const u = i / 80;
+      const ridge = Math.sin(u * L.f + L.s) * 0.5
+                  + Math.sin(u * L.f * 2.3 + L.s * 1.9) * 0.3
+                  + Math.abs(Math.sin(u * L.f * 4.1)) * 0.2;
+      mtnCtx.lineTo(u * w, h * (L.y - ridge * L.amp));
+    }
+    mtnCtx.lineTo(w, h);
+    mtnCtx.closePath();
+    mtnCtx.fill();
+  }
+
+  // Pre-built aurora gradients
+  const specs = [
+    { baseY: h * 0.44, hf: 0.36, stops: [[0, 'rgba(30,240,190,0)'], [0.35, 'rgba(32,235,185,0.28)'], [0.65, 'rgba(40,175,255,0.16)'], [1, 'rgba(8,25,48,0)']] },
+    { baseY: h * 0.50, hf: 0.32, stops: [[0, 'rgba(130,80,255,0)'], [0.38, 'rgba(125,95,255,0.25)'], [0.7, 'rgba(35,245,200,0.20)'], [1, 'rgba(6,18,36,0)']] },
+    { baseY: h * 0.57, hf: 0.25, stops: [[0, 'rgba(0,255,196,0)'], [0.4, 'rgba(0,255,210,0.20)'], [0.75, 'rgba(60,140,255,0.12)'], [1, 'rgba(4,12,24,0)']] }
+  ];
+  bandGrads = specs.map(s => {
+    const g = ctx.createLinearGradient(0, s.baseY - h * s.hf, 0, s.baseY + h * 0.14);
+    for (const [stop, color] of s.stops) g.addColorStop(stop, color);
+    return g;
+  });
+}
 
 function resize() {
-  w = canvas.width = window.innerWidth * devicePixelRatio;
-  h = canvas.height = window.innerHeight * devicePixelRatio;
-  stars = Array.from({ length: 160 }, () => ({
+  // Cap at 0.85x CSS pixels for ambient aurora (dramatically cuts GPU fill rate with silky smooth gradients)
+  const scale = 0.85;
+  w = Math.max(320, Math.floor(window.innerWidth * scale));
+  h = Math.max(200, Math.floor(window.innerHeight * scale));
+  canvas.width = bgCanvas.width = mtnCanvas.width = w;
+  canvas.height = bgCanvas.height = mtnCanvas.height = h;
+  stars = Array.from({ length: 90 }, () => ({
     x: Math.random() * w,
-    y: Math.random() * h * 0.78,
-    r: (Math.random() * 1.4 + 0.4) * devicePixelRatio,
-    a: Math.random() * 0.8 + 0.2,
+    y: Math.random() * h * 0.74,
+    r: Math.random() * 1.2 + 0.4,
+    a: Math.random() * 0.75 + 0.2,
     s: Math.random() * 0.02 + 0.008,
     p: Math.random() * Math.PI * 2
   }));
+  buildStaticLayers();
 }
+
 window.addEventListener('resize', resize);
 window.addEventListener('mousemove', e => {
   tx = e.clientX / window.innerWidth;
@@ -35,107 +100,54 @@ window.addEventListener('mousemove', e => {
 });
 resize();
 
-function drawBand(baseY, amp, freq, phase, colorStops, heightFactor) {
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  const grad = ctx.createLinearGradient(0, baseY - h * heightFactor, 0, baseY + h * 0.14);
-  for (const [stop, color] of colorStops) grad.addColorStop(stop, color);
+function drawBand(baseY, amp, freq, phase, grad) {
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.moveTo(0, h);
-  const steps = 90;
+  const steps = 48;
   for (let i = 0; i <= steps; i++) {
     const u = i / steps;
-    const x = u * w;
     const wave = Math.sin(u * freq + phase) * amp
                + Math.sin(u * freq * 2.1 - phase * 0.7) * (amp * 0.35)
-               + Math.cos((u - mx) * 5.0) * (h * 0.025);
-    const y = baseY + wave + (my - 0.5) * h * 0.06;
-    ctx.lineTo(x, y);
+               + Math.cos((u - mx) * 5.0) * (h * 0.02);
+    ctx.lineTo(u * w, baseY + wave + (my - 0.5) * h * 0.04);
   }
   ctx.lineTo(w, h);
   ctx.closePath();
   ctx.fill();
-  ctx.restore();
-}
-
-function drawMountains() {
-  const layers = [
-    { color: '#070f1e', y: 0.78, amp: 0.055, f: 4.2, s: 1.0 },
-    { color: '#040812', y: 0.85, amp: 0.04, f: 6.5, s: 2.3 }
-  ];
-  for (const L of layers) {
-    ctx.fillStyle = L.color;
-    ctx.beginPath();
-    ctx.moveTo(0, h);
-    for (let i = 0; i <= 120; i++) {
-      const u = i / 120;
-      const ridge = Math.sin(u * L.f + L.s) * 0.5
-                  + Math.sin(u * L.f * 2.3 + L.s * 1.9) * 0.3
-                  + Math.abs(Math.sin(u * L.f * 4.1)) * 0.2;
-      ctx.lineTo(u * w, h * (L.y - ridge * L.amp));
-    }
-    ctx.lineTo(w, h);
-    ctx.closePath();
-    ctx.fill();
-  }
 }
 
 function frame() {
-  t += 0.008;
-  mx += (tx - mx) * 0.04;
-  my += (ty - my) * 0.04;
+  rafId = null;
+  if (window.__dwPaused) return;
 
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#02050d');
-  sky.addColorStop(0.45, '#071429');
-  sky.addColorStop(0.8, '#0b1d33');
-  sky.addColorStop(1, '#040812');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h);
+  t += 0.015;
+  mx += (tx - mx) * 0.05;
+  my += (ty - my) * 0.05;
 
-  // Twinkling stars
-  for (const s of stars) {
-    const twinkle = 0.45 + 0.55 * Math.sin(t * 60 * s.s + s.p);
-    ctx.fillStyle = `rgba(210, 235, 255, ${s.a * twinkle})`;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.drawImage(bgCanvas, 0, 0);
+
+  for (let i = 0; i < stars.length; i++) {
+    const s = stars[i];
+    const twinkle = 0.45 + 0.55 * Math.sin(t * 28 * s.s + s.p);
+    ctx.fillStyle = `rgba(210, 235, 255, ${(s.a * twinkle).toFixed(2)})`;
+    ctx.fillRect(s.x, s.y, s.r, s.r);
   }
 
-  // Aurora ribbons
-  drawBand(h * 0.44, h * 0.075, 4.5, t * 1.1, [
-    [0, 'rgba(30, 240, 190, 0)'],
-    [0.35, 'rgba(32, 235, 185, 0.26)'],
-    [0.65, 'rgba(40, 175, 255, 0.16)'],
-    [1, 'rgba(8, 25, 48, 0)']
-  ], 0.36);
+  ctx.globalCompositeOperation = 'screen';
+  drawBand(h * 0.44, h * 0.075, 4.5, t * 1.1, bandGrads[0]);
+  drawBand(h * 0.50, h * 0.09, 3.6, -t * 0.8 + 1.7, bandGrads[1]);
+  drawBand(h * 0.57, h * 0.055, 5.4, t * 1.45 + 3.1, bandGrads[2]);
+  ctx.globalCompositeOperation = 'source-over';
 
-  drawBand(h * 0.50, h * 0.09, 3.6, -t * 0.8 + 1.7, [
-    [0, 'rgba(130, 80, 255, 0)'],
-    [0.38, 'rgba(125, 95, 255, 0.24)'],
-    [0.7, 'rgba(35, 245, 200, 0.22)'],
-    [1, 'rgba(6, 18, 36, 0)']
-  ], 0.32);
-
-  drawBand(h * 0.57, h * 0.055, 5.4, t * 1.45 + 3.1, [
-    [0, 'rgba(0, 255, 196, 0)'],
-    [0.4, 'rgba(0, 255, 210, 0.19)'],
-    [0.75, 'rgba(60, 140, 255, 0.12)'],
-    [1, 'rgba(4, 12, 24, 0)']
-  ], 0.25);
-
-  // Subtle glow near cursor
-  const glow = ctx.createRadialGradient(mx * w, my * h, 0, mx * w, my * h, Math.min(w, h) * 0.3);
-  glow.addColorStop(0, 'rgba(65, 240, 220, 0.09)');
-  glow.addColorStop(1, 'rgba(65, 240, 220, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, h);
-
-  drawMountains();
-  requestAnimationFrame(frame);
+  ctx.drawImage(mtnCanvas, 0, 0);
+  rafId = requestAnimationFrame(frame);
 }
-frame();
+
+window.addEventListener('driftwall:state', e => {
+  if (!e.detail.paused && rafId === null) rafId = requestAnimationFrame(frame);
+});
+rafId = requestAnimationFrame(frame);
 </script>
 </body>
 </html>
