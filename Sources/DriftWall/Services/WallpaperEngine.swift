@@ -5,7 +5,8 @@ import Combine
 import IOKit.ps
 
 final class WallpaperDesktopWindow: NSWindow {
-    override var canBecomeKey: Bool { true }
+    var allowsInteraction: Bool = false
+    override var canBecomeKey: Bool { allowsInteraction }
     override var canBecomeMain: Bool { false }
 }
 
@@ -311,8 +312,12 @@ final class WallpaperEngine: ObservableObject {
             }
 
             let interactive = (item.kind == .web) && item.adjustments.interactiveMode
+            window.allowsInteraction = interactive
             if window.ignoresMouseEvents == interactive {
                 window.ignoresMouseEvents = !interactive
+            }
+            if !interactive && window.isKeyWindow {
+                window.resignKey()
             }
 
             let rootView = AnyView(
@@ -432,8 +437,8 @@ final class WallpaperEngine: ObservableObject {
             reason = "Low Power Mode"
         } else if store.settings.pauseOnBattery && Self.isRunningOnBattery() {
             reason = "On Battery"
-        } else if store.settings.pauseOnFullscreen && Self.isScreenCoveredByFullscreenOrMaximizedApp() {
-            reason = "Fullscreen / Maximized App"
+        } else if store.settings.pauseOnFullscreen && Self.isAnotherAppTrulyFullscreen() {
+            reason = "Fullscreen App"
         }
 
         if reason != autoPausedReason {
@@ -457,10 +462,9 @@ final class WallpaperEngine: ObservableObject {
         return false
     }
 
-    private static func isScreenCoveredByFullscreenOrMaximizedApp() -> Bool {
+    private static func isAnotherAppTrulyFullscreen() -> Bool {
         let myPID = ProcessInfo.processInfo.processIdentifier
-        guard let mainVisible = NSScreen.main?.visibleFrame,
-              let mainFrame = NSScreen.main?.frame else { return false }
+        guard let mainFrame = NSScreen.main?.frame else { return false }
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let windowList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
             return false
@@ -471,6 +475,7 @@ final class WallpaperEngine: ObservableObject {
                   let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != myPID,
                   let alpha = info[kCGWindowAlpha as String] as? Double, alpha > 0.9,
                   let boundsDict = info[kCGWindowBounds as String] as? [String: CGFloat],
+                  let x = boundsDict["X"], let y = boundsDict["Y"],
                   let w = boundsDict["Width"], let h = boundsDict["Height"] else {
                 continue
             }
@@ -478,10 +483,9 @@ final class WallpaperEngine: ObservableObject {
             if owner == "Window Server" || owner == "Dock" || owner == "Finder" {
                 continue
             }
-            // Match either true fullscreen or maximized windows covering ≥94% of the desktop
-            let coversMain = (w >= mainFrame.width - 4 && h >= mainFrame.height - 4)
-            let coversVisible = (w >= mainVisible.width * 0.95 && h >= mainVisible.height * 0.94)
-            if coversMain || coversVisible {
+            // Only match true OS fullscreen windows covering the entire screen frame
+            // (including the menu bar region), never normal desktop windows sitting behind DriftWall.
+            if x <= 2 && y <= 2 && w >= mainFrame.width - 2 && h >= mainFrame.height - 2 {
                 return true
             }
         }

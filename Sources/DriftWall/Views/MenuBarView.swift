@@ -5,7 +5,17 @@ struct MenuBarView: View {
     @ObservedObject var store: WallpaperStore
     @ObservedObject var engine: WallpaperEngine
     @ObservedObject var updateManager: UpdateManager
+    @ObservedObject var windowCoordinator: StudioWindowCoordinator
     @Environment(\.openWindow) private var openWindow
+
+    private func reopenStudio() {
+        if windowCoordinator.studioWindow != nil {
+            windowCoordinator.showStudioWindow()
+        } else {
+            openWindow(id: "main-studio")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -31,8 +41,7 @@ struct MenuBarView: View {
             if let update = updateManager.availableUpdate {
                 Button {
                     updateManager.showingUpdateSheet = true
-                    openWindow(id: "main-studio")
-                    NSApp.activate(ignoringOtherApps: true)
+                    reopenStudio()
                 } label: {
                     Label("Update Available (v\(update.version))…", systemImage: "arrow.down.circle.fill")
                 }
@@ -89,16 +98,14 @@ struct MenuBarView: View {
             Divider()
 
             Button {
-                openWindow(id: "main-studio")
-                NSApp.activate(ignoringOtherApps: true)
+                reopenStudio()
             } label: {
                 Label("Open DriftWall Studio", systemImage: "macwindow")
             }
 
             Button {
                 updateManager.checkForUpdates(userInitiated: true)
-                openWindow(id: "main-studio")
-                NSApp.activate(ignoringOtherApps: true)
+                reopenStudio()
             } label: {
                 Label("Check for Updates…", systemImage: "arrow.triangle.2.circlepath")
             }

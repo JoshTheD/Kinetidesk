@@ -6,6 +6,7 @@ struct InspectorView: View {
     @ObservedObject var engine: WallpaperEngine
     let selectedDisplayKey: String
     @Binding var selectedID: UUID?
+    var isStudioVisible: Bool = true
 
     @State private var activeTab: InspectorTab = .adjust
     @State private var draftURL: String = ""
@@ -94,7 +95,7 @@ struct InspectorView: View {
                             kind: item.kind,
                             sourceURL: url,
                             adjustments: item.adjustments,
-                            isPaused: !isAppActive || engine.isEffectivelyPaused,
+                            isPaused: !isStudioVisible || !isAppActive || engine.isEffectivelyPaused,
                             isMuted: true,
                             isThumbnail: false,
                             maxFPS: min(store.settings.performanceProfile.maxFPS, 30),

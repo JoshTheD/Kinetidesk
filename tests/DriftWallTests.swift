@@ -429,6 +429,31 @@ private func runNewFeatureTests() {
                   "exported=\(exportedCount) meta=\(String(describing: meta))")
         }
     }
+    let deskWin = WallpaperDesktopWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
+        styleMask: [.borderless],
+        backing: .buffered,
+        defer: false
+    )
+    check("Click-through desktop window cannot steal key focus", !deskWin.canBecomeKey && !deskWin.canBecomeMain)
+    deskWin.allowsInteraction = true
+    check("Interactive desktop window allows key focus", deskWin.canBecomeKey && !deskWin.canBecomeMain)
+
+    // Studio window close & reopen coordinator regression test
+    let coordinator = StudioWindowCoordinator()
+    coordinator.shouldKeepRunningInMenuBar = { true }
+    let studioWin = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+        styleMask: [.titled, .closable],
+        backing: .buffered,
+        defer: false
+    )
+    coordinator.attach(to: studioWin)
+    let shouldClose = coordinator.windowShouldClose(studioWin)
+    check("Red-button close hides Studio window instead of destroying it",
+          shouldClose == false && !coordinator.isStudioVisible && !studioWin.isVisible)
+    coordinator.showStudioWindow()
+    check("Reopen brings Studio window back cleanly", coordinator.isStudioVisible)
 }
 
 @main

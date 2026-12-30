@@ -77,8 +77,8 @@ struct SettingsSheet: View {
                         }
                         Divider().background(DWTheme.border)
                         DWToggleRow(
-                            title: "Pause When App Covers Screen",
-                            subtitle: "Saves GPU & CPU during fullscreen or maximized apps",
+                            title: "Pause When App Is Fullscreen",
+                            subtitle: "Saves GPU & CPU during fullscreen games or video",
                             isOn: binding(\.pauseOnFullscreen)
                         )
                         DWToggleRow(

@@ -7,6 +7,7 @@ struct DesignStudioView: View {
     @ObservedObject var store: WallpaperStore
     @ObservedObject var engine: WallpaperEngine
     let selectedDisplayKey: String
+    var isStudioVisible: Bool = true
     let onCreated: (WallpaperItem, Bool) -> Void
 
     @State private var imageURLs: [URL] = []
@@ -427,7 +428,7 @@ struct DesignStudioView: View {
     private func startPreviewLoop() {
         previewTimer?.invalidate()
         let timer = Timer(timeInterval: 1.0 / 12.0, repeats: true) { [self] _ in
-            guard !loadedCGImages.isEmpty, !isExporting else { return }
+            guard isStudioVisible, !loadedCGImages.isEmpty, !isExporting else { return }
             let step = (1.0 / 12.0) / max(1.5, config.durationSeconds)
             previewProgress = (previewProgress + step).truncatingRemainder(dividingBy: 1.0)
             renderPreviewFrame()

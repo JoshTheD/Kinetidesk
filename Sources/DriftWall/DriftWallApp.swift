@@ -3,6 +3,7 @@ import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var store: WallpaperStore?
+    weak var windowCoordinator: StudioWindowCoordinator?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -10,6 +11,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return !(store?.settings.keepRunningInMenuBar ?? true)
+    }
+
+    /// Always reopen the Studio window when clicking the Dock icon — even when
+    /// borderless desktop wallpaper windows make macOS pass `hasVisibleWindows == true`.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Task { @MainActor in
+            windowCoordinator?.showStudioWindow()
+        }
+        return true
+    }
+}
+
+/// Captures the hosting NSWindow cleanly so StudioWindowCoordinator can attach its close handler.
+private struct WindowAccessor: NSViewRepresentable {
+    let coordinator: StudioWindowCoordinator
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { [weak view] in
+            if let win = view?.window {
+                coordinator.attach(to: win)
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { [weak nsView] in
+            if let win = nsView?.window {
+                coordinator.attach(to: win)
+            }
+        }
     }
 }
 
@@ -20,6 +53,7 @@ struct DriftWallApp: App {
     @StateObject private var engine: WallpaperEngine
     @StateObject private var community: CommunityService
     @StateObject private var updateManager: UpdateManager
+    @StateObject private var windowCoordinator = StudioWindowCoordinator()
 
     init() {
         let storeInstance = WallpaperStore()
@@ -31,12 +65,23 @@ struct DriftWallApp: App {
 
     var body: some Scene {
         WindowGroup("DriftWall Studio", id: "main-studio") {
-            ContentView(store: store, engine: engine, community: community, updateManager: updateManager)
-                .frame(minWidth: 1080, minHeight: 680)
-                .onAppear {
-                    appDelegate.store = store
-                    NSApp.activate(ignoringOtherApps: true)
+            ContentView(
+                store: store,
+                engine: engine,
+                community: community,
+                updateManager: updateManager,
+                windowCoordinator: windowCoordinator
+            )
+            .background(WindowAccessor(coordinator: windowCoordinator))
+            .frame(minWidth: 1080, minHeight: 680)
+            .onAppear {
+                appDelegate.store = store
+                appDelegate.windowCoordinator = windowCoordinator
+                windowCoordinator.shouldKeepRunningInMenuBar = {
+                    store.settings.keepRunningInMenuBar
                 }
+                NSApp.activate(ignoringOtherApps: true)
+            }
         }
         .windowStyle(.titleBar)
         .defaultSize(width: 1280, height: 800)
@@ -66,7 +111,12 @@ struct DriftWallApp: App {
         }
 
         MenuBarExtra("DriftWall", systemImage: "sparkles.tv") {
-            MenuBarView(store: store, engine: engine, updateManager: updateManager)
+            MenuBarView(
+                store: store,
+                engine: engine,
+                updateManager: updateManager,
+                windowCoordinator: windowCoordinator
+            )
         }
         .menuBarExtraStyle(.menu)
     }

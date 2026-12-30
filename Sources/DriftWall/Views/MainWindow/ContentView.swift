@@ -7,6 +7,7 @@ struct ContentView: View {
     @ObservedObject var engine: WallpaperEngine
     @ObservedObject var community: CommunityService
     @ObservedObject var updateManager: UpdateManager
+    @ObservedObject var windowCoordinator: StudioWindowCoordinator
 
     @State private var section: AppSection = .library
     @State private var filter: LibraryFilter = .all
@@ -103,7 +104,8 @@ struct ContentView: View {
                             store: store,
                             engine: engine,
                             selectedDisplayKey: selectedDisplayKey,
-                            selectedID: $selectedID
+                            selectedID: $selectedID,
+                            isStudioVisible: windowCoordinator.isStudioVisible
                         )
                         .frame(width: 320)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -113,7 +115,8 @@ struct ContentView: View {
                     DesignStudioView(
                         store: store,
                         engine: engine,
-                        selectedDisplayKey: selectedDisplayKey
+                        selectedDisplayKey: selectedDisplayKey,
+                        isStudioVisible: windowCoordinator.isStudioVisible
                     ) { createdItem, shareAfter in
                         selectedID = createdItem.id
                         if shareAfter {
