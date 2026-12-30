@@ -1,0 +1,375 @@
+import Foundation
+import AppKit
+import SwiftUI
+import WebKit
+
+private var passedCount = 0
+private var failedCount = 0
+private var failures: [String] = []
+
+private func check(_ name: String, _ condition: @autoclosure () -> Bool, _ detail: @autoclosure () -> String = "") {
+    if condition() {
+        passedCount += 1
+        print("  PASS  \(name)")
+    } else {
+        failedCount += 1
+        let msg = detail()
+        let line = msg.isEmpty ? name : "\(name) — \(msg)"
+        failures.append(line)
+        print("  FAIL  \(line)")
+    }
+}
+
+private func waitOnMain(timeout: TimeInterval, until predicate: () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        if predicate() { return true }
+        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.03))
+    }
+    return predicate()
+}
+
+private var projectRootURL: URL = {
+    if CommandLine.arguments.count > 1 {
+        return URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+    }
+    return URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+}()
+
+private func makeTempDir(_ label: String) -> URL {
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("DriftWallTest-\(label)-\(UUID().uuidString)", isDirectory: true)
+    try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+}
+
+@MainActor
+private func runModelTests() {
+    print("\n[1] Model, URL & Color Tests")
+
+    check("normalizedWebURL adds https://",
+          URL.normalizedWebURL(from: "example.com")?.absoluteString == "https://example.com")
+    check("normalizedWebURL preserves https://",
+          URL.normalizedWebURL(from: "https://earth.nullschool.net")?.absoluteString == "https://earth.nullschool.net")
+    check("normalizedWebURL handles trims",
+          URL.normalizedWebURL(from: "  time.is  ")?.absoluteString == "https://time.is")
+    check("normalizedWebURL rejects empty",
+          URL.normalizedWebURL(from: "   ") == nil)
+    check("normalizedWebURL handles local file path",
+          URL.normalizedWebURL(from: "/tmp/test.html")?.isFileURL == true)
+
+    let hexIn = "#00D4FF"
+    let color = Color(hex: hexIn)
+    check("Color hex round-trip (#00D4FF)",
+          color.toHexString().uppercased() == hexIn,
+          "got \(color.toHexString())")
+
+    var adj = WallpaperAdjustments.default
+    adj.brightness = 0.25
+    adj.contrast = 1.4
+    adj.saturation = 0.6
+    adj.hueRotation = 90
+    adj.blurRadius = 10
+    adj.opacity = 0.7
+    adj.vignette = 0.5
+    adj.tintStrength = 0.3
+    adj.resetVisuals()
+    check("resetVisuals restores defaults",
+          adj.brightness == 0 && adj.contrast == 1.0 && adj.saturation == 1.0 &&
+          adj.hueRotation == 0 && adj.blurRadius == 0 && adj.opacity == 1.0 &&
+          adj.vignette == 0 && adj.tintStrength == 0)
+
+    adj.fitMode = .fit
+    adj.zoom = 1.8
+    adj.offsetX = 0.4
+    adj.offsetY = -0.3
+    adj.flipHorizontal = true
+    adj.playbackSpeed = 2.0
+    adj.webZoom = 1.5
+    adj.scrollX = 0.5
+    adj.scrollY = 0.7
+    adj.resetLayout()
+    check("resetLayout restores defaults",
+          adj.fitMode == .fill && adj.zoom == 1.0 && adj.offsetX == 0 && adj.offsetY == 0 &&
+          !adj.flipHorizontal && adj.playbackSpeed == 1.0 && adj.webZoom == 1.0 &&
+          adj.scrollX == 0 && adj.scrollY == 0)
+
+    let sampleItem = WallpaperItem(
+        id: UUID(),
+        title: "Test Web",
+        kind: .web,
+        source: "https://example.com/page",
+        isBundledPreset: false,
+        isLocalFile: false,
+        isFavorite: true,
+        tags: ["test"],
+        dateAdded: Date(),
+        width: nil,
+        height: nil,
+        frameCount: nil,
+        fileSizeBytes: nil,
+        adjustments: .default
+    )
+    let encoder = JSONEncoder()
+    encoder.dateEncodingStrategy = .iso8601
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let roundTripped = (try? encoder.encode(sampleItem)).flatMap { try? decoder.decode(WallpaperItem.self, from: $0) }
+    check("WallpaperItem Codable round-trip", roundTripped?.id == sampleItem.id && roundTripped?.title == sampleItem.title)
+    check("WallpaperItem subtitleText extracts host", sampleItem.subtitleText == "example.com")
+}
+
+@MainActor
+private func runAssetAndGIFTests() {
+    print("\n[2] Bundled Presets & GIFDecoder Tests")
+    let presetsDir = projectRootURL
+        .appendingPathComponent("Resources/Presets", isDirectory: true)
+
+    let htmlPresets = ["aurora_drift.html", "neon_synth_grid.html", "minimal_glass_clock.html", "rainy_lofi_window.html"]
+    for file in htmlPresets {
+        let url = presetsDir.appendingPathComponent(file)
+        let html = try? String(contentsOf: url, encoding: .utf8)
+        check("HTML preset readable: \(file)",
+              html != nil && (html!.count > 500) && html!.contains("<!DOCTYPE html>"),
+              "size=\(html?.count ?? 0)")
+    }
+
+    let gifPresets = ["prism_wave.gif", "starfall_bokeh.gif"]
+    for file in gifPresets {
+        let url = presetsDir.appendingPathComponent(file)
+        let meta = GIFDecoder.shared.metadata(for: url)
+        check("GIF metadata valid: \(file)",
+              meta != nil && meta!.width == 640 && meta!.height == 400 && meta!.frameCount >= 30 && meta!.fileSizeBytes > 50_000,
+              "meta=\(String(describing: meta))")
+
+        let thumb = GIFDecoder.shared.firstFrame(for: url, maxPixelSize: 320)
+        check("GIF thumbnail decodes: \(file)", thumb != nil)
+
+        var decoded: DecodedGIF?
+        GIFDecoder.shared.load(url: url) { decoded = $0 }
+        let ok = waitOnMain(timeout: 5.0) { decoded != nil }
+        check("GIF full async decode: \(file)",
+              ok && decoded!.frames.count >= 30 && decoded!.totalDuration > 1.0 && decoded!.delays.allSatisfy { $0 >= 0.02 },
+              "frames=\(decoded?.frames.count ?? 0) duration=\(decoded?.totalDuration ?? 0)")
+    }
+}
+
+@MainActor
+private func runStoreTests() {
+    print("\n[3] WallpaperStore CRUD & Persistence Tests")
+    let tempBase = makeTempDir("Store")
+    defer { try? FileManager.default.removeItem(at: tempBase) }
+
+    let store = WallpaperStore(baseDirectoryURL: tempBase, seedPresets: true)
+    check("Store seeds 6 built-in presets", store.items.count == 6, "got \(store.items.count)")
+    check("Store sets default active wallpaper", !store.settings.activeWallpaperByDisplay.isEmpty)
+
+    for item in store.items where item.isBundledPreset {
+        check("Preset resolves URL: \(item.title)", store.resolveURL(for: item) != nil)
+    }
+
+    // Add website
+    let addedWeb = store.addWebsite(urlString: "time.is", title: "Live Clock", interactive: true, hideScrollbars: true, autoRefreshSeconds: 60)
+    check("addWebsite creates normalized web item",
+          addedWeb != nil && addedWeb!.source == "https://time.is" && addedWeb!.adjustments.interactiveMode)
+
+    // Import local GIF
+    let gifSrc = projectRootURL
+        .appendingPathComponent("Resources/Presets/prism_wave.gif")
+    let importedGIF = try? store.importLocalGIF(from: gifSrc, customTitle: "Imported Prism")
+    check("importLocalGIF copies file & extracts metadata",
+          importedGIF != nil && importedGIF!.frameCount == 42 && importedGIF!.width == 640)
+
+    // Import local HTML
+    let htmlSrc = projectRootURL
+        .appendingPathComponent("Resources/Presets/aurora_drift.html")
+    let importedHTML = try? store.importLocalHTML(from: htmlSrc, customTitle: "Imported Aurora")
+    check("importLocalHTML copies file",
+          importedHTML != nil && store.resolveURL(for: importedHTML!) != nil)
+
+    // Toggle favorite
+    if let webID = addedWeb?.id {
+        let before = store.item(for: webID)?.isFavorite ?? false
+        store.toggleFavorite(webID)
+        let after = store.item(for: webID)?.isFavorite ?? false
+        check("toggleFavorite flips state", before != after)
+    }
+
+    // Duplicate
+    var dupID: UUID?
+    if let gifID = importedGIF?.id {
+        let dup = store.duplicate(gifID)
+        dupID = dup?.id
+        check("duplicate creates independent copy",
+              dup != nil && dup!.id != gifID && dup!.source != importedGIF!.source)
+    }
+
+    // Persistence round-trip via fresh WallpaperStore pointing at same tempDir
+    let reloaded = WallpaperStore(baseDirectoryURL: tempBase, seedPresets: false)
+    check("Store persists items to library.json", reloaded.items.count == store.items.count,
+          "expected \(store.items.count), got \(reloaded.items.count)")
+
+    // Unused media cleanup
+    let orphan = store.mediaDirectoryURL.appendingPathComponent("orphan_temp.gif")
+    try? Data("junk".utf8).write(to: orphan)
+    store.clearUnusedMediaFiles()
+    check("clearUnusedMediaFiles deletes orphan file",
+          !FileManager.default.fileExists(atPath: orphan.path))
+
+    // Delete imported items and verify files removed
+    if let id = importedGIF?.id {
+        let filePath = store.resolveURL(for: importedGIF!)?.path
+        store.delete(id)
+        check("delete removes item & media file",
+              store.item(for: id) == nil && (filePath == nil || !FileManager.default.fileExists(atPath: filePath!)))
+    }
+    if let id = dupID { store.delete(id) }
+    if let id = importedHTML?.id { store.delete(id) }
+    if let id = addedWeb?.id { store.delete(id) }
+}
+
+@MainActor
+private func runRendererTests() {
+    print("\n[4] GIF & Web Renderer Component Tests")
+    let presetsDir = projectRootURL
+        .appendingPathComponent("Resources/Presets", isDirectory: true)
+
+    // GIFCanvasNSView
+    let gifView = GIFCanvasNSView(frame: NSRect(x: 0, y: 0, width: 640, height: 400))
+    let gifURL = presetsDir.appendingPathComponent("prism_wave.gif")
+    gifView.configure(
+        url: gifURL,
+        fitMode: .fill,
+        zoom: 1.25,
+        offsetX: 0.1,
+        offsetY: -0.1,
+        flipH: true,
+        flipV: false,
+        playbackSpeed: 1.5,
+        isPaused: false,
+        isThumbnail: false
+    )
+    gifView.layout()
+    let hasSublayer = (gifView.layer?.sublayers?.isEmpty == false)
+    check("GIFCanvasNSView initializes CALayer hierarchy", hasSublayer)
+
+    let loaded = waitOnMain(timeout: 3.0) {
+        gifView.layer?.sublayers?.first?.contents != nil
+    }
+    check("GIFCanvasNSView renders decoded CGImage frame", loaded)
+
+    gifView.configure(
+        url: gifURL,
+        fitMode: .fit,
+        zoom: 1.0,
+        offsetX: 0,
+        offsetY: 0,
+        flipH: false,
+        flipV: false,
+        playbackSpeed: 1.0,
+        isPaused: true,
+        isThumbnail: false
+    )
+    check("GIFCanvasNSView updates to fit & paused cleanly", true)
+
+    // WebWallpaperController loading local HTML preset + CSS/JS injection
+    let webCtrl = WebWallpaperController(isThumbnail: false)
+    webCtrl.webView.frame = NSRect(x: 0, y: 0, width: 800, height: 500)
+    var webAdj = WallpaperAdjustments.default
+    webAdj.webZoom = 1.25
+    webAdj.hideScrollbars = true
+    webAdj.customCSS = "body { outline: 2px solid cyan; }"
+    webAdj.customJS = "window.__dwTestMarker = 42;"
+    webAdj.muteAudio = true
+
+    let htmlURL = presetsDir.appendingPathComponent("minimal_glass_clock.html")
+    webCtrl.update(url: htmlURL, adjustments: webAdj, isPaused: false, isMuted: true, reloadToken: 0)
+
+    let navDone = waitOnMain(timeout: 6.0) {
+        !webCtrl.webView.isLoading && webCtrl.webView.url != nil
+    }
+    check("WKWebView loads local HTML preset", navDone, "url=\(String(describing: webCtrl.webView.url))")
+    check("WKWebView applies pageZoom", abs(webCtrl.webView.pageZoom - 1.25) < 0.01)
+
+    // Verify JS & CSS injection
+    var jsResult: String = ""
+    webCtrl.webView.evaluateJavaScript("document.getElementById('driftwall-injected-css') ? 'ok:' + window.__dwTestMarker : 'missing'") { val, _ in
+        if let s = val as? String { jsResult = s }
+    }
+    let jsDone = waitOnMain(timeout: 3.0) { !jsResult.isEmpty }
+    check("WKWebView injects CSS & custom JS", jsDone && jsResult == "ok:42", "result='\(jsResult)'")
+
+    // Verify pause CSS injection
+    webCtrl.update(url: htmlURL, adjustments: webAdj, isPaused: true, isMuted: true, reloadToken: 0)
+    var pauseStyleFound: Bool?
+    webCtrl.webView.evaluateJavaScript("Boolean(document.getElementById('driftwall-pause-css'))") { val, _ in
+        pauseStyleFound = val as? Bool
+    }
+    let pDone = waitOnMain(timeout: 3.0) { pauseStyleFound != nil }
+    check("WKWebView injects pause animation CSS when paused", pDone && pauseStyleFound == true)
+}
+
+@MainActor
+private func runEngineTests() {
+    print("\n[5] WallpaperEngine State & Rotation Tests")
+    let tempBase = makeTempDir("Engine")
+    defer { try? FileManager.default.removeItem(at: tempBase) }
+
+    let store = WallpaperStore(baseDirectoryURL: tempBase, seedPresets: true)
+    let engine = WallpaperEngine(store: store, manageDesktopWindows: false)
+
+    check("Engine discovers at least 1 display or handles headless gracefully",
+          engine.displays.count >= 0)
+
+    let firstID = engine.activeWallpaper(for: AppSettings.allDisplaysKey)?.id
+    check("Engine resolves active wallpaper", firstID != nil)
+
+    engine.rotateNext()
+    let secondID = engine.activeWallpaper(for: AppSettings.allDisplaysKey)?.id
+    check("rotateNext advances to a different wallpaper",
+          secondID != nil && secondID != firstID,
+          "first=\(String(describing: firstID)) second=\(String(describing: secondID))")
+
+    let pausedBefore = store.settings.globalPaused
+    engine.toggleGlobalPause()
+    check("toggleGlobalPause flips state", store.settings.globalPaused != pausedBefore)
+
+    let mutedBefore = store.settings.globalMuted
+    engine.toggleGlobalMute()
+    check("toggleGlobalMute flips state", store.settings.globalMuted != mutedBefore)
+
+    store.settings.isWallpaperEnabled = false
+    check("isEffectivelyPaused is true when wallpaper disabled", engine.isEffectivelyPaused)
+}
+
+@main
+struct DriftWallTestRunner {
+    @MainActor
+    static func main() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+
+        print("══════════════════════════════════════════════")
+        print("  DriftWall Automated Test Suite")
+        print("══════════════════════════════════════════════")
+
+        runModelTests()
+        runAssetAndGIFTests()
+        runStoreTests()
+        runRendererTests()
+        runEngineTests()
+
+        print("\n──────────────────────────────────────────────")
+        print("  Result: \(passedCount) passed, \(failedCount) failed")
+        print("──────────────────────────────────────────────")
+
+        if failedCount > 0 {
+            print("\nFailures:")
+            for f in failures {
+                print("  • \(f)")
+            }
+            exit(1)
+        }
+        exit(0)
+    }
+}

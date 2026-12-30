@@ -16,6 +16,7 @@ final class WallpaperEngine: ObservableObject {
     @Published private(set) var isRunningOnDesktop: Bool = false
 
     let store: WallpaperStore
+    private let manageDesktopWindows: Bool
     private var windowsByScreenID: [String: WallpaperDesktopWindow] = [:]
     private var hostingByScreenID: [String: NSHostingView<AnyView>] = [:]
     private var cancellables = Set<AnyCancellable>()
@@ -23,8 +24,9 @@ final class WallpaperEngine: ObservableObject {
     private var rotationTimer: Timer?
     private var screenObserver: NSObjectProtocol?
 
-    init(store: WallpaperStore) {
+    init(store: WallpaperStore, manageDesktopWindows: Bool = true) {
         self.store = store
+        self.manageDesktopWindows = manageDesktopWindows
         refreshDisplays()
         bindStore()
         setupObservers()
@@ -201,6 +203,10 @@ final class WallpaperEngine: ObservableObject {
     // MARK: - Desktop Window Management
 
     func syncAllDesktopWindows() {
+        guard manageDesktopWindows else {
+            isRunningOnDesktop = false
+            return
+        }
         guard store.settings.isWallpaperEnabled else {
             teardownAllWindows()
             isRunningOnDesktop = false

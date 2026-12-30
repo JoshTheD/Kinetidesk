@@ -13,16 +13,22 @@ final class WallpaperStore: ObservableObject {
     private let libraryFileURL: URL
     private let settingsFileURL: URL
 
-    init() {
-        let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        appSupportURL = base.appendingPathComponent("DriftWall", isDirectory: true)
+    init(baseDirectoryURL: URL? = nil, seedPresets: Bool = true) {
+        if let customBase = baseDirectoryURL {
+            appSupportURL = customBase
+        } else {
+            let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            appSupportURL = base.appendingPathComponent("DriftWall", isDirectory: true)
+        }
         mediaDirectoryURL = appSupportURL.appendingPathComponent("Media", isDirectory: true)
         libraryFileURL = appSupportURL.appendingPathComponent("library.json")
         settingsFileURL = appSupportURL.appendingPathComponent("settings.json")
 
         try? fileManager.createDirectory(at: mediaDirectoryURL, withIntermediateDirectories: true)
         load()
-        seedBuiltInPresetsIfNeeded()
+        if seedPresets {
+            seedBuiltInPresetsIfNeeded()
+        }
         ensureDefaultActiveWallpaper()
     }
 
@@ -33,10 +39,17 @@ final class WallpaperStore: ObservableObject {
            fileManager.fileExists(atPath: bundled.path) {
             return bundled
         }
-        // Fallback when running from `swift run` directly during dev
+        // Fallback when running from `swift run` or standalone test binary
         let cwd = URL(fileURLWithPath: fileManager.currentDirectoryPath).appendingPathComponent("Resources/Presets", isDirectory: true)
         if fileManager.fileExists(atPath: cwd.path) {
             return cwd
+        }
+        let execParent = Bundle.main.executableURL?
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Resources/Presets", isDirectory: true)
+        if let p = execParent, fileManager.fileExists(atPath: p.path) {
+            return p
         }
         return nil
     }
