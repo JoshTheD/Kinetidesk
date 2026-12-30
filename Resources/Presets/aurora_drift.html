@@ -119,8 +119,6 @@ function drawBand(baseY, amp, freq, phase, grad) {
 
 function frame() {
   rafId = null;
-  if (window.__dwPaused) return;
-
   t += 0.015;
   mx += (tx - mx) * 0.05;
   my += (ty - my) * 0.05;
@@ -141,13 +139,15 @@ function frame() {
   ctx.globalCompositeOperation = 'source-over';
 
   ctx.drawImage(mtnCanvas, 0, 0);
-  rafId = requestAnimationFrame(frame);
+  if (!window.__dwPaused) {
+    rafId = requestAnimationFrame(frame);
+  }
 }
 
 window.addEventListener('driftwall:state', e => {
   if (!e.detail.paused && rafId === null) rafId = requestAnimationFrame(frame);
 });
-rafId = requestAnimationFrame(frame);
+frame();
 </script>
 </body>
 </html>

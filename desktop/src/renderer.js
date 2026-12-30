@@ -98,6 +98,15 @@ function renderDisplays() {
   }
 }
 
+function presetThumbURL(item) {
+  if (!item || !item.resolvedURL) return null;
+  if (item.kind === 'gif') return item.resolvedURL;
+  if (item.isBundledPreset && item.resolvedURL.endsWith('.html')) {
+    return item.resolvedURL.replace(/\.html$/, '.png');
+  }
+  return null;
+}
+
 function renderHero(active) {
   const hero = $('hero-banner');
   if (!active) { hero.classList.add('hidden'); return; }
@@ -107,8 +116,9 @@ function renderHero(active) {
   $('hero-badge').textContent = state.isPaused ? 'PAUSED' : 'CURRENTLY RUNNING';
   $('hero-pause').textContent = state.settings.globalPaused ? 'Resume' : 'Pause';
   const ht = $('hero-thumb');
-  ht.innerHTML = active.kind === 'gif' && active.resolvedURL
-    ? `<img src="${active.resolvedURL}" alt="">`
+  const thumbURL = presetThumbURL(active);
+  ht.innerHTML = thumbURL
+    ? `<img src="${thumbURL}" alt="">`
     : `<div style="display:grid;place-items:center;height:100%;font-size:11px;color:#9B7CFF;font-weight:700">${active.kind.toUpperCase()}</div>`;
 }
 
@@ -141,8 +151,9 @@ function renderGallery(active) {
     const isSel = selectedId === item.id;
     const card = document.createElement('div');
     card.className = `card${isSel ? ' selected' : ''}${isAct ? ' active' : ''}`;
-    const thumb = item.kind === 'gif' && item.resolvedURL
-      ? `<img src="${item.resolvedURL}" alt="">`
+    const thumbURL = presetThumbURL(item);
+    const thumb = thumbURL
+      ? `<img src="${thumbURL}" alt="">`
       : `<div style="text-align:center;color:rgba(255,255,255,0.62);font-size:11px;padding:12px">🌐<br>${escapeHTML(item.isBundledPreset ? 'Live Shader Preset' : item.title)}</div>`;
     card.innerHTML = `
       <div class="card-thumb">

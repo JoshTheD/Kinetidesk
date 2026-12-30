@@ -85,8 +85,6 @@ resize();
 
 function frame() {
   rafId = null;
-  if (window.__dwPaused) return;
-
   t += 0.032;
   ctx.drawImage(bgCanvas, 0, 0);
 
@@ -118,13 +116,15 @@ function frame() {
   ctx.stroke();
 
   ctx.drawImage(fgCanvas, 0, 0);
-  rafId = requestAnimationFrame(frame);
+  if (!window.__dwPaused) {
+    rafId = requestAnimationFrame(frame);
+  }
 }
 
 window.addEventListener('driftwall:state', e => {
   if (!e.detail.paused && rafId === null) rafId = requestAnimationFrame(frame);
 });
-rafId = requestAnimationFrame(frame);
+frame();
 </script>
 </body>
 </html>

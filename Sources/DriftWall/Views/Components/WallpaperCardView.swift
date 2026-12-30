@@ -21,12 +21,18 @@ struct CachedThumbnailView: View {
                     )
                 case .web:
                     let _ = snapshotCache.version
-                    if let img = snapshotCache.thumbnail(for: url) {
+                    if let img = snapshotCache.bundledThumbnail(for: item, sourceURL: url)
+                        ?? snapshotCache.cachedThumbnail(for: url) {
                         Image(nsImage: img)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
                     } else {
                         webPlaceholder
+                            .task(id: url) {
+                                snapshotCache.requestIfNeeded(for: url)
+                            }
                     }
                 }
             } else {
@@ -95,81 +101,84 @@ struct WallpaperCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                // Zero persistent WKWebViews in the gallery grid!
-                // Web cards show cached static PNG snapshots; GIF cards animate only on hover at 15 FPS.
-                if item.kind == .gif, isHovered, let url = sourceURL {
-                    WallpaperSurfaceView(
-                        itemID: item.id,
-                        kind: .gif,
-                        sourceURL: url,
-                        adjustments: item.adjustments,
-                        isPaused: false,
-                        isMuted: true,
-                        isThumbnail: false,
-                        maxFPS: 15,
-                        reloadToken: 0
-                    )
-                } else {
-                    CachedThumbnailView(item: item, sourceURL: sourceURL)
-                }
-
-                // Subtle bottom readability gradient
-                LinearGradient(
-                    colors: [Color.clear, Color.black.opacity(0.62)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-                .allowsHitTesting(false)
-
-                // Top badges
-                HStack(spacing: 6) {
-                    DWBadge(
-                        text: item.kind.label,
-                        color: item.kind == .gif ? Color(hex: "#00D4FF") : Color(hex: "#9B7CFF")
-                    )
-                    if item.isBundledPreset {
-                        DWBadge(text: "PRESET", color: DWTheme.success)
-                    }
-                    Spacer()
-                    if isActive {
-                        HStack(spacing: 4) {
-                            Circle()
-                                .fill(DWTheme.success)
-                                .frame(width: 6, height: 6)
-                            Text("ACTIVE")
-                                .font(.system(size: 9, weight: .bold))
-                                .tracking(0.4)
+            Color.clear
+                .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                .overlay(
+                    ZStack(alignment: .topLeading) {
+                        // Zero persistent WKWebViews in the gallery grid!
+                        // Web cards show cached static PNG snapshots; GIF cards animate only on hover at 15 FPS.
+                        if item.kind == .gif, isHovered, let url = sourceURL {
+                            WallpaperSurfaceView(
+                                itemID: item.id,
+                                kind: .gif,
+                                sourceURL: url,
+                                adjustments: item.adjustments,
+                                isPaused: false,
+                                isMuted: true,
+                                isThumbnail: false,
+                                maxFPS: 15,
+                                reloadToken: 0
+                            )
+                        } else {
+                            CachedThumbnailView(item: item, sourceURL: sourceURL)
                         }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .foregroundColor(.white)
-                        .background(Capsule().fill(Color.black.opacity(0.62)))
-                        .overlay(Capsule().stroke(DWTheme.success.opacity(0.55), lineWidth: 0.8))
-                    }
-                }
-                .padding(8)
 
-                // Hover quick-apply overlay
-                if isHovered && !isActive {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-                            Button {
-                                onApply()
-                            } label: {
-                                Label("Apply", systemImage: "play.fill")
+                        // Subtle bottom readability gradient
+                        LinearGradient(
+                            colors: [Color.clear, Color.black.opacity(0.62)],
+                            startPoint: .center,
+                            endPoint: .bottom
+                        )
+                        .allowsHitTesting(false)
+
+                        // Top badges
+                        HStack(spacing: 6) {
+                            DWBadge(
+                                text: item.kind.label,
+                                color: item.kind == .gif ? Color(hex: "#00D4FF") : Color(hex: "#9B7CFF")
+                            )
+                            if item.isBundledPreset {
+                                DWBadge(text: "PRESET", color: DWTheme.success)
                             }
-                            .buttonStyle(DWPrimaryButtonStyle(compact: true))
+                            Spacer()
+                            if isActive {
+                                HStack(spacing: 4) {
+                                    Circle()
+                                        .fill(DWTheme.success)
+                                        .frame(width: 6, height: 6)
+                                    Text("ACTIVE")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .tracking(0.4)
+                                }
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .foregroundColor(.white)
+                                .background(Capsule().fill(Color.black.opacity(0.62)))
+                                .overlay(Capsule().stroke(DWTheme.success.opacity(0.55), lineWidth: 0.8))
+                            }
                         }
                         .padding(8)
+
+                        // Hover quick-apply overlay
+                        if isHovered && !isActive {
+                            VStack {
+                                Spacer()
+                                HStack {
+                                    Spacer()
+                                    Button {
+                                        onApply()
+                                    } label: {
+                                        Label("Apply", systemImage: "play.fill")
+                                    }
+                                    .buttonStyle(DWPrimaryButtonStyle(compact: true))
+                                }
+                                .padding(8)
+                            }
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        }
                     }
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-            }
-            .aspectRatio(16.0 / 10.0, contentMode: .fill)
-            .clipped()
+                )
+                .clipped()
 
             // Footer metadata
             HStack(spacing: 8) {

@@ -135,8 +135,6 @@ resize();
 
 function frame() {
   rafId = null;
-  if (window.__dwPaused) return;
-
   t += 0.022;
   // Single blit of entire sky + sun + mountains + vertical grid lines
   ctx.drawImage(staticCanvas, 0, 0);
@@ -156,13 +154,15 @@ function frame() {
     ctx.stroke();
   }
 
-  rafId = requestAnimationFrame(frame);
+  if (!window.__dwPaused) {
+    rafId = requestAnimationFrame(frame);
+  }
 }
 
 window.addEventListener('driftwall:state', e => {
   if (!e.detail.paused && rafId === null) rafId = requestAnimationFrame(frame);
 });
-rafId = requestAnimationFrame(frame);
+frame();
 </script>
 </body>
 </html>

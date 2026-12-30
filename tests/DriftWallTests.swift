@@ -454,6 +454,15 @@ private func runNewFeatureTests() {
           shouldClose == false && !coordinator.isStudioVisible && !studioWin.isVisible)
     coordinator.showStudioWindow()
     check("Reopen brings Studio window back cleanly", coordinator.isStudioVisible)
+
+    // Bundled preset PNG thumbnail verification (must exist and have non-blank visible content)
+    let presetsDir = projectRootURL.appendingPathComponent("Resources/Presets", isDirectory: true)
+    for preset in ["aurora_drift", "neon_synth_grid", "minimal_glass_clock", "rainy_lofi_window"] {
+        let pngURL = presetsDir.appendingPathComponent("\(preset).png")
+        let img = NSImage(contentsOf: pngURL)
+        check("Bundled thumbnail visible: \(preset).png",
+              img != nil && WebSnapshotCache.hasVisibleContent(img!))
+    }
 }
 
 @main
