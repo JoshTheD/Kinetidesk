@@ -4,27 +4,41 @@ A native macOS live wallpaper studio inspired by **Wallpaper Engine**. Display a
 
 ## Easy Install (Recommended)
 
-1. **Download the latest release**
-   - Go to the [Releases page](https://github.com/JoshTheD/driftwall/releases/latest).
-   - Under **Assets**, click **`DriftWall-v1.1.2-macOS-arm64.zip`** to download it.
-2. **Unzip the archive**
-   - Open your `Downloads` folder and double-click `DriftWall-v1.1.2-macOS-arm64.zip`.
-   - This extracts **`DriftWall.app`**.
-3. **Move to Applications**
-   - Drag **`DriftWall.app`** into your **`Applications`** folder (optional, but recommended so it stays organized and easy to find in Spotlight).
-4. **Open DriftWall (First Launch)**
-   - Because DriftWall is an independent open-source app signed ad-hoc (not Apple-notarized), macOS Gatekeeper may show a warning on first launch.
-   - **Option A (macOS UI):** Open **Applications**, **right-click** (or Control-click) **`DriftWall.app`**, click **Open**, and click **Open** again in the dialog. (On macOS 15+, if blocked, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.)
-   - **Option B (Terminal):** Clear the download quarantine flag and launch:
+Go to the [Releases page](https://github.com/JoshTheD/driftwall/releases/latest) and download the build for your operating system:
+
+### macOS (Apple Silicon `arm64`, macOS 14+)
+1. Download **`DriftWall-v1.1.2-macOS-arm64.zip`**.
+2. Double-click the zip in `Downloads` to extract **`DriftWall.app`**.
+3. Drag **`DriftWall.app`** into **`Applications`**.
+4. First launch (ad-hoc signed, not Apple-notarized):
+   - **Option A (UI):** Right-click **`DriftWall.app`** → **Open** → **Open** (or **System Settings → Privacy & Security → Open Anyway**).
+   - **Option B (Terminal):**
      ```bash
      xattr -cr /Applications/DriftWall.app
      open /Applications/DriftWall.app
      ```
-5. **Start customizing!**
-   - Pick one of the 6 built-in presets right from the homepage, or click **Add Wallpaper** to import a `.gif` file, download a GIF from a URL, add any live website, or drop `.gif` / `.html` files directly onto the window.
-   - Closing the studio window keeps your wallpaper running in the **menu bar** (sparkles TV icon).
+5. Closing the studio window keeps your wallpaper running in the **menu bar**; clicking the Dock icon reopens it.
 
-> **System Requirements:** macOS 14.0 (Sonoma) or newer on Apple Silicon (`arm64`: M1, M2, M3, M4+). Intel Macs can build from source below.
+### Windows (`x64`, Windows 10/11)
+1. Download **`DriftWall-v1.1.2-Windows-x64-Setup.exe`** (installer) or **`DriftWall-v1.1.2-Windows-x64.zip`** (portable).
+2. Run the installer (if SmartScreen appears, click **More info → Run anyway**).
+3. Launch **DriftWall** from the Start Menu or Desktop shortcut. It automatically attaches to the Windows desktop layer (`WorkerW`) behind your desktop icons and minimizes to the **system tray** when closed.
+
+### Linux (`x64`, X11 / Desktop environments)
+1. Download **`DriftWall-v1.1.2-Linux-x64.AppImage`** (universal) or **`DriftWall-v1.1.2-Linux-x64.deb`** (Ubuntu/Debian).
+2. **AppImage:**
+   ```bash
+   chmod +x DriftWall-v1.1.2-Linux-x64.AppImage
+   ./DriftWall-v1.1.2-Linux-x64.AppImage
+   ```
+   **Debian/Ubuntu (`.deb`):**
+   ```bash
+   sudo dpkg -i DriftWall-v1.1.2-Linux-x64.deb
+   driftwall-desktop
+   ```
+3. DriftWall uses the native X11 `desktop` window layer and keeps running in the **system tray** when closed.
+
+> **Pick a preset or create your own!** All platforms include the same 6 built-in presets, the **GIF Design Studio**, and the shared **Community Hub** synced across macOS, Windows, and Linux users.
 
 ---
 
@@ -68,6 +82,20 @@ open DriftWall.app
 ```
 
 *(Building on an Intel Mac? Change `-target arm64-apple-macosx14.0` to `-target x86_64-apple-macosx14.0` in `build_app.sh`.)*
+
+### Build Windows / Linux App Locally
+
+Requires Node.js 20+:
+
+```bash
+cd desktop
+npm install
+npm start          # Run locally in dev mode
+npm run build:win  # Build Windows .exe + .zip (on Windows)
+npm run build:linux # Build Linux .AppImage + .deb (on Linux)
+```
+
+GitHub Actions (`.github/workflows/build-desktop.yml`) automatically builds and attaches both Windows and Linux packages whenever a `v*` tag is pushed.
 
 ### Run Automated Tests
 

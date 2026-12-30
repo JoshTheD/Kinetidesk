@@ -1,0 +1,718 @@
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.1.2' };
+let section = 'library';
+let filter = 'all';
+let selectedId = null;
+let activeTab = 'adjust';
+let communityItems = [];
+let commTag = 'All';
+
+// Studio state
+const STUDIO_EFFECTS = [
+  ['kenBurns', 'Ken Burns Drift'],
+  ['pulse', 'Breathing Pulse'],
+  ['parallax', 'Float Drift'],
+  ['shimmer', 'Color Shimmer'],
+  ['particles', 'Floating Bokeh'],
+  ['rain', 'Soft Rain'],
+  ['slideshow', 'Cross-Fade Loop']
+];
+let studioEffect = 'kenBurns';
+let studioImages = [];
+let studioProgress = 0;
+
+function $(id) { return document.getElementById(id); }
+
+function showToast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(window.__toastT);
+  window.__toastT = setTimeout(() => el.classList.add('hidden'), 2400);
+}
+
+function activeWallpaper() {
+  const key = state.settings.lastSelectedDisplayKey || 'ALL';
+  const id = state.settings.activeWallpaperByDisplay?.[key] || state.settings.activeWallpaperByDisplay?.ALL;
+  return state.items.find(i => i.id === id) || state.items[0] || null;
+}
+
+function selectedItem() {
+  return state.items.find(i => i.id === selectedId) || null;
+}
+
+function renderAll() {
+  const s = state.settings;
+  const active = activeWallpaper();
+  if (!selectedId && active) selectedId = active.id;
+
+  // Status
+  $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
+  $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
+  $('btn-pause').textContent = s.globalPaused ? '▶' : '⏸';
+  $('btn-mute').textContent = s.globalMuted ? '🔇' : '🔊';
+  const fpsMap = { eco: '15 FPS', balanced: '30 FPS', smooth: '60 FPS' };
+  $('btn-fps').textContent = fpsMap[s.performanceProfile] || '30 FPS';
+  $('chk-mirror').checked = s.mirrorAllDisplays !== false;
+  $('chk-rotate').checked = Boolean(s.rotationEnabled);
+  $('rotation-hint').textContent = s.rotationEnabled
+    ? `Every ${s.rotationIntervalMinutes || 15}m • ${s.rotationScope || 'favorites'}`
+    : 'Auto-rotate favorites on a timer';
+
+  // Counts
+  $('nav-count-lib').textContent = state.items.length;
+  $('nav-count-comm').textContent = communityItems.length;
+  $('flt-all').textContent = state.items.length;
+  $('flt-gif').textContent = state.items.filter(i => i.kind === 'gif').length;
+  $('flt-web').textContent = state.items.filter(i => i.kind === 'web').length;
+  $('flt-fav').textContent = state.items.filter(i => i.isFavorite).length;
+  $('flt-preset').textContent = state.items.filter(i => i.isBundledPreset).length;
+
+  renderDisplays();
+  renderHero(active);
+  renderGallery(active);
+  renderInspector(active);
+  renderCommunity();
+
+  $('filters-block').classList.toggle('hidden', section !== 'library');
+  $('inspector').classList.toggle('hidden', section !== 'library');
+}
+
+function renderDisplays() {
+  const list = $('displays-list');
+  list.innerHTML = '';
+  const allKey = 'ALL';
+  const mk = (key, label) => {
+    const b = document.createElement('button');
+    b.className = 'nav-item sub' + ((state.settings.lastSelectedDisplayKey || 'ALL') === key ? ' active' : '');
+    b.innerHTML = `<span>${label}</span>`;
+    b.onclick = () => {
+      state.settings.lastSelectedDisplayKey = key;
+      if (key !== 'ALL') state.settings.mirrorAllDisplays = false;
+      window.driftwall.saveSettings({ lastSelectedDisplayKey: key, mirrorAllDisplays: state.settings.mirrorAllDisplays });
+    };
+    list.appendChild(b);
+  };
+  mk(allKey, 'All Displays');
+  for (const d of state.displays) {
+    mk(d.id, `${d.name} (${d.resolutionText})`);
+  }
+}
+
+function renderHero(active) {
+  const hero = $('hero-banner');
+  if (!active) { hero.classList.add('hidden'); return; }
+  hero.classList.remove('hidden');
+  $('hero-title').textContent = active.title;
+  $('hero-sub').textContent = active.isBundledPreset ? 'Built-in Preset' : active.source;
+  $('hero-badge').textContent = state.isPaused ? 'PAUSED' : 'CURRENTLY RUNNING';
+  $('hero-pause').textContent = state.settings.globalPaused ? 'Resume' : 'Pause';
+  const ht = $('hero-thumb');
+  ht.innerHTML = active.kind === 'gif' && active.resolvedURL
+    ? `<img src="${active.resolvedURL}" alt="">`
+    : `<div style="display:grid;place-items:center;height:100%;font-size:11px;color:#9B7CFF;font-weight:700">${active.kind.toUpperCase()}</div>`;
+}
+
+function filteredItems() {
+  const q = $('search-input').value.trim().toLowerCase();
+  const sort = $('sort-select').value;
+  let arr = state.items.filter(i => {
+    if (filter === 'gif' && i.kind !== 'gif') return false;
+    if (filter === 'web' && i.kind !== 'web') return false;
+    if (filter === 'fav' && !i.isFavorite) return false;
+    if (filter === 'preset' && !i.isBundledPreset) return false;
+    if (q) {
+      const hay = `${i.title} ${i.source} ${(i.tags || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  if (sort === 'name') arr.sort((a, b) => a.title.localeCompare(b.title));
+  else if (sort === 'fav') arr.sort((a, b) => (b.isFavorite - a.isFavorite) || a.title.localeCompare(b.title));
+  else if (sort === 'type') arr.sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title));
+  else arr.sort((a, b) => String(b.dateAdded).localeCompare(String(a.dateAdded)));
+  return arr;
+}
+
+function renderGallery(active) {
+  const grid = $('gallery-grid');
+  grid.innerHTML = '';
+  for (const item of filteredItems()) {
+    const isAct = active && active.id === item.id;
+    const isSel = selectedId === item.id;
+    const card = document.createElement('div');
+    card.className = `card${isSel ? ' selected' : ''}${isAct ? ' active' : ''}`;
+    const thumb = item.kind === 'gif' && item.resolvedURL
+      ? `<img src="${item.resolvedURL}" alt="">`
+      : `<div style="text-align:center;color:rgba(255,255,255,0.62);font-size:11px;padding:12px">🌐<br>${escapeHTML(item.isBundledPreset ? 'Live Shader Preset' : item.title)}</div>`;
+    card.innerHTML = `
+      <div class="card-thumb">
+        ${thumb}
+        <div class="card-badges">
+          <span class="badge ${item.kind}">${item.kind.toUpperCase()}</span>
+          ${item.isBundledPreset ? '<span class="badge">PRESET</span>' : ''}
+          ${isAct ? '<span class="badge live">ACTIVE</span>' : ''}
+        </div>
+      </div>
+      <div class="card-foot">
+        <div style="min-width:0">
+          <div class="card-title">${escapeHTML(item.title)}</div>
+          <div class="card-sub">${escapeHTML(item.isBundledPreset ? 'Built-in' : item.source)}</div>
+        </div>
+        <button class="fav-btn ${item.isFavorite ? 'on' : ''}">${item.isFavorite ? '♥' : '♡'}</button>
+      </div>
+    `;
+    card.querySelector('.fav-btn').onclick = (e) => {
+      e.stopPropagation();
+      window.driftwall.toggleFavorite(item.id);
+    };
+    card.onclick = () => { selectedId = item.id; renderAll(); };
+    card.ondblclick = () => {
+      selectedId = item.id;
+      window.driftwall.applyWallpaper(item.id, state.settings.lastSelectedDisplayKey || 'ALL');
+      showToast(`Applied "${item.title}"`);
+    };
+    grid.appendChild(card);
+  }
+}
+
+function renderInspector(active) {
+  const item = selectedItem();
+  if (!item) {
+    $('insp-empty').classList.remove('hidden');
+    $('insp-body').classList.add('hidden');
+    return;
+  }
+  $('insp-empty').classList.add('hidden');
+  $('insp-body').classList.remove('hidden');
+
+  const pv = $('insp-preview');
+  const wantKey = `${item.id}:${item.resolvedURL}`;
+  if (pv.dataset.key !== wantKey) {
+    pv.dataset.key = wantKey;
+    pv.innerHTML = item.kind === 'gif' && item.resolvedURL
+      ? `<img src="${item.resolvedURL}" alt="">`
+      : (item.resolvedURL ? `<iframe src="${item.resolvedURL}" sandbox="allow-scripts allow-same-origin"></iframe>` : '');
+  }
+
+  $('insp-title').value = item.title;
+  $('insp-fav').textContent = item.isFavorite ? '♥' : '♡';
+  $('insp-apply').textContent = (active && active.id === item.id) ? 'Re-Apply' : 'Set as Wallpaper';
+
+  const adj = item.adjustments || {};
+  const saveAdj = (patch) => {
+    const updated = state.items.map(i => i.id === item.id ? { ...i, adjustments: { ...i.adjustments, ...patch } } : i);
+    window.driftwall.saveItems(updated.map(({ resolvedURL, ...rest }) => rest));
+  };
+
+  // Adjust tab
+  const ta = $('tab-adjust');
+  ta.innerHTML = '';
+  if (item.kind === 'gif') {
+    ta.appendChild(makeSelect('Fit Mode', adj.fitMode || 'fill', [['fill', 'Fill'], ['fit', 'Fit'], ['stretch', 'Stretch'], ['center', 'Center']], v => saveAdj({ fitMode: v })));
+    ta.appendChild(makeSlider('Zoom', adj.zoom ?? 1, 0.5, 2.5, 0.05, v => `${Math.round(v * 100)}%`, v => saveAdj({ zoom: v })));
+    ta.appendChild(makeSlider('Offset X', adj.offsetX ?? 0, -1, 1, 0.02, v => `${Math.round(v * 100)}%`, v => saveAdj({ offsetX: v })));
+    ta.appendChild(makeSlider('Offset Y', adj.offsetY ?? 0, -1, 1, 0.02, v => `${Math.round(v * 100)}%`, v => saveAdj({ offsetY: v })));
+  } else {
+    ta.appendChild(makeToggle('Interactive Desktop', Boolean(adj.interactiveMode), v => saveAdj({ interactiveMode: v })));
+    ta.appendChild(makeToggle('Hide Scrollbars', adj.hideScrollbars !== false, v => saveAdj({ hideScrollbars: v })));
+    ta.appendChild(makeToggle('Mute Page Audio', adj.muteAudio !== false, v => saveAdj({ muteAudio: v })));
+    ta.appendChild(makeSlider('Page Zoom', adj.webZoom ?? 1, 0.4, 2.5, 0.05, v => `${Math.round(v * 100)}%`, v => saveAdj({ webZoom: v })));
+    ta.appendChild(makeSelect('Auto Refresh', String(adj.autoRefreshSeconds || 0), [['0', 'Off'], ['30', '30 sec'], ['60', '1 min'], ['300', '5 min'], ['900', '15 min']], v => saveAdj({ autoRefreshSeconds: Number(v) })));
+  }
+  ta.appendChild(makeToggle('Flip Horizontal', Boolean(adj.flipHorizontal), v => saveAdj({ flipHorizontal: v })));
+  ta.appendChild(makeToggle('Flip Vertical', Boolean(adj.flipVertical), v => saveAdj({ flipVertical: v })));
+
+  // Visuals tab
+  const tv = $('tab-visuals');
+  tv.innerHTML = '';
+  tv.appendChild(makeSlider('Brightness', adj.brightness ?? 0, -0.5, 0.5, 0.02, v => `${Math.round(v * 100)}%`, v => saveAdj({ brightness: v })));
+  tv.appendChild(makeSlider('Contrast', adj.contrast ?? 1, 0.5, 1.8, 0.02, v => `${Math.round(v * 100)}%`, v => saveAdj({ contrast: v })));
+  tv.appendChild(makeSlider('Saturation', adj.saturation ?? 1, 0, 2, 0.02, v => `${Math.round(v * 100)}%`, v => saveAdj({ saturation: v })));
+  tv.appendChild(makeSlider('Hue Rotate', adj.hueRotation ?? 0, -180, 180, 1, v => `${Math.round(v)}°`, v => saveAdj({ hueRotation: v })));
+  tv.appendChild(makeSlider('Blur', adj.blurRadius ?? 0, 0, 24, 0.5, v => `${v}px`, v => saveAdj({ blurRadius: v })));
+  tv.appendChild(makeSlider('Opacity', adj.opacity ?? 1, 0.1, 1, 0.02, v => `${Math.round(v * 100)}%`, v => saveAdj({ opacity: v })));
+  tv.appendChild(makeSlider('Vignette', adj.vignette ?? 0, 0, 1, 0.02, v => `${Math.round(v * 100)}%`, v => saveAdj({ vignette: v })));
+  tv.appendChild(makeSlider('Tint Strength', adj.tintStrength ?? 0, 0, 0.65, 0.02, v => `${Math.round(v * 100)}%`, v => saveAdj({ tintStrength: v })));
+
+  // Source tab
+  const ts = $('tab-source');
+  ts.innerHTML = '';
+  if (item.kind === 'web') {
+    const f = document.createElement('label');
+    f.className = 'field';
+    f.textContent = 'Website URL';
+    const inp = document.createElement('input');
+    inp.value = item.source;
+    const btn = document.createElement('button');
+    btn.className = 'btn primary';
+    btn.textContent = 'Apply URL';
+    btn.onclick = () => {
+      const updated = state.items.map(i => i.id === item.id ? { ...i, source: inp.value.trim(), isBundledPreset: false, isLocalFile: false } : i);
+      window.driftwall.saveItems(updated.map(({ resolvedURL, ...rest }) => rest));
+      showToast('Updated URL');
+    };
+    f.appendChild(inp);
+    ts.appendChild(f);
+    if (!item.isBundledPreset) ts.appendChild(btn);
+
+    const cssF = document.createElement('label');
+    cssF.className = 'field';
+    cssF.textContent = 'Custom CSS Injection';
+    const cssBox = document.createElement('textarea');
+    cssBox.rows = 4;
+    cssBox.value = adj.customCSS || '';
+    cssBox.onchange = () => saveAdj({ customCSS: cssBox.value });
+    cssF.appendChild(cssBox);
+    ts.appendChild(cssF);
+  } else {
+    const info = document.createElement('div');
+    info.className = 'muted small';
+    info.textContent = item.isBundledPreset ? `Built-in preset: ${item.source}` : `Local GIF: ${item.source}`;
+    ts.appendChild(info);
+    if (item.isLocalFile) {
+      const rv = document.createElement('button');
+      rv.className = 'btn secondary';
+      rv.textContent = 'Show in Folder';
+      rv.onclick = () => window.driftwall.revealItem(item.id);
+      ts.appendChild(rv);
+    }
+  }
+}
+
+function makeSlider(label, val, min, max, step, fmt, onChange) {
+  const wrap = document.createElement('label');
+  wrap.className = 'field';
+  const row = document.createElement('div');
+  row.className = 'row';
+  const name = document.createElement('span');
+  name.textContent = label;
+  const readout = document.createElement('span');
+  readout.textContent = fmt(val);
+  readout.style.color = 'var(--accent)';
+  row.append(name, readout);
+  const inp = document.createElement('input');
+  inp.type = 'range';
+  inp.min = min; inp.max = max; inp.step = step; inp.value = val;
+  inp.oninput = () => { readout.textContent = fmt(Number(inp.value)); };
+  inp.onchange = () => onChange(Number(inp.value));
+  wrap.append(row, inp);
+  return wrap;
+}
+
+function makeToggle(label, checked, onChange) {
+  const row = document.createElement('label');
+  row.className = 'field-row';
+  const sp = document.createElement('span');
+  sp.textContent = label;
+  const chk = document.createElement('input');
+  chk.type = 'checkbox';
+  chk.checked = checked;
+  chk.onchange = () => onChange(chk.checked);
+  row.append(sp, chk);
+  return row;
+}
+
+function makeSelect(label, val, options, onChange) {
+  const wrap = document.createElement('label');
+  wrap.className = 'field';
+  wrap.textContent = label;
+  const sel = document.createElement('select');
+  for (const [v, t] of options) {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = t;
+    if (String(val) === String(v)) o.selected = true;
+    sel.appendChild(o);
+  }
+  sel.onchange = () => onChange(sel.value);
+  wrap.appendChild(sel);
+  return wrap;
+}
+
+// MARK: - Community
+
+async function syncCommunity() {
+  $('comm-status').textContent = 'Syncing shared GitHub catalog…';
+  const res = await window.driftwall.fetchCommunity();
+  if (res.ok) {
+    communityItems = res.items || [];
+    $('comm-status').textContent = `${communityItems.length} wallpapers${res.cached ? ' (cached)' : ' • Synced live'}`;
+    renderAll();
+  } else {
+    $('comm-status').textContent = `Sync failed: ${res.error}`;
+  }
+}
+
+function renderCommunity() {
+  const tagsWrap = $('comm-tags');
+  const grid = $('comm-grid');
+  if (!tagsWrap || !grid) return;
+  const tags = ['All', ...Array.from(new Set(communityItems.flatMap(i => i.tags || []))).sort()];
+  tagsWrap.innerHTML = '';
+  for (const t of tags) {
+    const b = document.createElement('button');
+    b.className = 'tag-pill' + (commTag === t ? ' active' : '');
+    b.textContent = t === 'All' ? 'All' : `#${t}`;
+    b.onclick = () => { commTag = t; renderCommunity(); };
+    tagsWrap.appendChild(b);
+  }
+  const q = ($('comm-search')?.value || '').trim().toLowerCase();
+  const filtered = communityItems.filter(i => {
+    if (commTag !== 'All' && !(i.tags || []).includes(commTag)) return false;
+    if (q && !`${i.title} ${i.author} ${(i.tags || []).join(' ')}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  grid.innerHTML = '';
+  for (const item of filtered) {
+    const installed = state.items.some(l => (l.tags || []).includes(`community:${item.id}`));
+    const card = document.createElement('div');
+    card.className = 'card' + (installed ? ' active' : '');
+    card.innerHTML = `
+      <div class="card-thumb">
+        <img src="${item.thumbnailURL || item.url}" alt="" loading="lazy">
+        <div class="card-badges">
+          <span class="badge ${item.kind}">${item.kind.toUpperCase()}</span>
+          ${installed ? '<span class="badge live">INSTALLED</span>' : ''}
+        </div>
+      </div>
+      <div class="card-foot" style="flex-direction:column;align-items:stretch">
+        <div>
+          <div class="card-title">${escapeHTML(item.title)}</div>
+          <div class="card-sub" style="color:var(--accent)">by ${escapeHTML(item.author || 'Community')}</div>
+        </div>
+        <button class="btn primary full install-btn">${installed ? 'Re-Apply' : 'Install & Apply'}</button>
+      </div>
+    `;
+    card.querySelector('.install-btn').onclick = async () => {
+      const btn = card.querySelector('.install-btn');
+      btn.textContent = 'Installing…';
+      btn.disabled = true;
+      try {
+        await window.driftwall.installCommunity(item);
+        showToast(`Installed "${item.title}"`);
+      } catch (e) {
+        showToast(`Failed: ${e.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+    grid.appendChild(card);
+  }
+}
+
+// MARK: - Design Studio
+
+function initStudio() {
+  const row = $('studio-effects');
+  row.innerHTML = '';
+  for (const [id, label] of STUDIO_EFFECTS) {
+    const b = document.createElement('button');
+    b.className = 'effect-chip' + (studioEffect === id ? ' active' : '');
+    b.textContent = label;
+    b.onclick = () => {
+      studioEffect = id;
+      Array.from(row.children).forEach((el, idx) => el.classList.toggle('active', STUDIO_EFFECTS[idx][0] === id));
+    };
+    row.appendChild(b);
+  }
+
+  $('studio-add-images').onclick = () => $('studio-file-input').click();
+  $('studio-file-input').onchange = async (e) => {
+    const files = Array.from(e.target.files || []);
+    for (const file of files) {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      await new Promise(res => { img.onload = res; img.src = url; });
+      studioImages.push(img);
+    }
+    if (studioImages.length > 0) {
+      $('studio-empty').classList.add('hidden');
+      if (studioImages.length > 1 && studioEffect === 'kenBurns') studioEffect = 'slideshow';
+    }
+  };
+
+  $('studio-dur').oninput = () => $('studio-dur-val').textContent = `${Number($('studio-dur').value).toFixed(1)}s`;
+  $('studio-int').oninput = () => $('studio-int-val').textContent = `${Math.round(Number($('studio-int').value) * 100)}%`;
+  $('studio-vig').oninput = () => $('studio-vig-val').textContent = `${Math.round(Number($('studio-vig').value) * 100)}%`;
+
+  setInterval(() => {
+    if (section !== 'studio' || studioImages.length === 0) return;
+    const dur = Number($('studio-dur').value) || 3;
+    studioProgress = (studioProgress + (1 / 12) / dur) % 1;
+    drawStudioFrame($('studio-canvas'), studioProgress);
+  }, 83);
+
+  $('studio-export').onclick = async () => {
+    if (studioImages.length === 0) return showToast('Add an image first');
+    const [rw, rh] = $('studio-res').value.split('x').map(Number);
+    const fps = Number($('studio-fps').value) || 15;
+    const dur = Number($('studio-dur').value) || 3;
+    const count = Math.max(12, Math.round(fps * dur));
+    const off = document.createElement('canvas');
+    off.width = rw; off.height = rh;
+    const offCtx = off.getContext('2d');
+    const enc = window.DriftWallGIF.createGIFEncoder(rw, rh);
+    const prog = $('studio-progress');
+    prog.classList.remove('hidden');
+
+    for (let i = 0; i < count; i++) {
+      drawStudioFrame(off, i / count);
+      const data = offCtx.getImageData(0, 0, rw, rh).data;
+      enc.addFrame(data, 1000 / fps);
+      prog.textContent = `Encoding… ${Math.round(((i + 1) / count) * 100)}%`;
+      await new Promise(r => setTimeout(r, 0));
+    }
+
+    const bytes = enc.finish();
+    const title = $('studio-title').value.trim() || 'Custom GIF';
+    const tags = $('studio-tags').value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    const created = await window.driftwall.importGIFBytes(title, bytes, tags);
+    await window.driftwall.applyWallpaper(created.id, state.settings.lastSelectedDisplayKey || 'ALL');
+    prog.classList.add('hidden');
+    selectedId = created.id;
+    switchSection('library');
+    showToast(`Created & applied "${title}"`);
+  };
+}
+
+function drawStudioFrame(canvas, u) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  const k = Number($('studio-int').value) || 0.55;
+  const vig = Number($('studio-vig').value) || 0;
+  const phase = u * Math.PI * 2;
+  ctx.fillStyle = '#070a12';
+  ctx.fillRect(0, 0, w, h);
+
+  const drawCover = (img, zoom, ox, oy, alpha = 1) => {
+    const scale = Math.max(w / img.width, h / img.height) * zoom;
+    const dw = img.width * scale, dh = img.height * scale;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(img, (w - dw) / 2 + ox, (h - dh) / 2 + oy, dw, dh);
+    ctx.restore();
+  };
+
+  if (studioEffect === 'slideshow' && studioImages.length > 1) {
+    const scaled = u * studioImages.length;
+    const a = Math.floor(scaled) % studioImages.length;
+    const b = (a + 1) % studioImages.length;
+    const local = scaled - Math.floor(scaled);
+    const blend = local > 0.65 ? (local - 0.65) / 0.35 : 0;
+    drawCover(studioImages[a], 1 + 0.03 * k, 0, 0, 1);
+    if (blend > 0) drawCover(studioImages[b], 1 + 0.03 * k, 0, 0, blend);
+  } else {
+    const img = studioImages[0];
+    let zoom = 1.04, ox = 0, oy = 0;
+    if (studioEffect === 'kenBurns') {
+      zoom = 1.04 + 0.08 * k * (0.5 - 0.5 * Math.cos(phase));
+      ox = Math.sin(phase) * 0.035 * k * w;
+      oy = Math.cos(phase) * 0.025 * k * h;
+    } else if (studioEffect === 'pulse') {
+      zoom = 1.02 + 0.09 * k * (0.5 + 0.5 * Math.sin(phase));
+    } else if (studioEffect === 'parallax') {
+      zoom = 1.06 + 0.04 * k;
+      ox = Math.sin(phase) * 0.04 * k * w;
+      oy = Math.sin(phase * 2) * 0.02 * k * h;
+    }
+    drawCover(img, zoom, ox, oy, 1);
+  }
+
+  if (studioEffect === 'shimmer') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const g = ctx.createRadialGradient(w * (0.5 + 0.25 * Math.sin(phase)), h * 0.5, 0, w * 0.5, h * 0.5, w * 0.7);
+    g.addColorStop(0, `hsla(${u * 360}, 80%, 60%, ${0.22 * k})`);
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  } else if (studioEffect === 'particles') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    for (let i = 0; i < 22; i++) {
+      const x = ((i * 0.137) % 1) * w + Math.sin(phase + i) * 16;
+      const y = (((i * 0.293 - u) % 1) + 1) % 1 * h;
+      const r = 6 + (i % 5) * 4;
+      ctx.fillStyle = `rgba(120, 230, 255, ${0.14 + 0.2 * k})`;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  } else if (studioEffect === 'rain') {
+    ctx.strokeStyle = `rgba(205, 228, 255, ${0.2 + 0.25 * k})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 70; i++) {
+      const x = ((i * 0.071) % 1) * w;
+      const y = (((i * 0.193 + u * (1 + (i % 2))) % 1)) * h;
+      ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 18);
+    }
+    ctx.stroke();
+  }
+
+  if (vig > 0.01) {
+    const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.28, w / 2, h / 2, Math.max(w, h) * 0.72);
+    g.addColorStop(0, 'transparent');
+    g.addColorStop(1, `rgba(0,0,0,${vig * 0.8})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
+}
+
+// MARK: - Modals
+
+function showModal(html, onBind) {
+  $('modal-content').innerHTML = html;
+  $('modal-backdrop').classList.remove('hidden');
+  onBind(() => $('modal-backdrop').classList.add('hidden'));
+}
+
+function escapeHTML(str) {
+  return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+}
+
+function switchSection(target) {
+  section = target;
+  document.querySelectorAll('.nav-item[data-section]').forEach(b => b.classList.toggle('active', b.dataset.section === target));
+  document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === `section-${target}`));
+  if (target === 'community' && communityItems.length === 0) syncCommunity();
+  renderAll();
+}
+
+// MARK: - Wire Controls
+
+function bindUI() {
+  document.querySelectorAll('.nav-item[data-section]').forEach(b => b.onclick = () => switchSection(b.dataset.section));
+  document.querySelectorAll('.nav-item[data-filter]').forEach(b => b.onclick = () => {
+    filter = b.dataset.filter;
+    document.querySelectorAll('.nav-item[data-filter]').forEach(x => x.classList.toggle('active', x === b));
+    renderAll();
+  });
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
+    activeTab = b.dataset.tab;
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${activeTab}`));
+  });
+
+  $('search-input').oninput = () => renderAll();
+  $('sort-select').onchange = () => renderAll();
+  $('comm-search').oninput = () => renderCommunity();
+  $('btn-comm-sync').onclick = () => syncCommunity();
+  $('btn-comm-share').onclick = () => {
+    const url = 'https://github.com/JoshTheD/driftwall/issues/new?labels=community-wallpaper&title=%5BCommunity%5D+';
+    window.driftwall.openExternal(url);
+  };
+
+  $('btn-pause').onclick = () => window.driftwall.togglePause();
+  $('hero-pause').onclick = () => window.driftwall.togglePause();
+  $('btn-mute').onclick = () => window.driftwall.toggleMute();
+  $('btn-next-wp').onclick = () => window.driftwall.rotateNext();
+  $('hero-next').onclick = () => window.driftwall.rotateNext();
+  $('btn-fps').onclick = () => {
+    const order = ['eco', 'balanced', 'smooth'];
+    const next = order[(order.indexOf(state.settings.performanceProfile || 'balanced') + 1) % order.length];
+    window.driftwall.saveSettings({ performanceProfile: next });
+    showToast(`Performance: ${next === 'eco' ? '15 FPS' : next === 'smooth' ? '60 FPS' : '30 FPS'}`);
+  };
+  $('chk-mirror').onchange = (e) => window.driftwall.saveSettings({ mirrorAllDisplays: e.target.checked });
+  $('chk-rotate').onchange = (e) => window.driftwall.saveSettings({ rotationEnabled: e.target.checked });
+
+  $('btn-import-gif').onclick = () => window.driftwall.importFilesDialog('gif');
+  $('btn-import-html').onclick = () => window.driftwall.importFilesDialog('html');
+  $('btn-add-web').onclick = () => showModal(`
+    <h3>Add Website Wallpaper</h3>
+    <label class="field">URL<input id="m-url" placeholder="https://earth.nullschool.net"></label>
+    <label class="field">Title<input id="m-title" placeholder="Live Globe"></label>
+    <label class="field-row"><span>Interactive Desktop Mode</span><input type="checkbox" id="m-int" checked></label>
+    <div class="row"><button class="btn secondary" id="m-cancel">Cancel</button><button class="btn primary" id="m-ok">Add & Apply</button></div>
+  `, (close) => {
+    $('m-cancel').onclick = close;
+    $('m-ok').onclick = async () => {
+      try {
+        const added = await window.driftwall.addWebsite({ url: $('m-url').value, title: $('m-title').value, interactive: $('m-int').checked });
+        await window.driftwall.applyWallpaper(added.id, state.settings.lastSelectedDisplayKey || 'ALL');
+        selectedId = added.id;
+        close();
+      } catch (e) { showToast(e.message); }
+    };
+  });
+  $('btn-add-gif-url').onclick = () => showModal(`
+    <h3>Import GIF from URL</h3>
+    <label class="field">Direct GIF URL<input id="m-gurl" placeholder="https://example.com/loop.gif"></label>
+    <label class="field">Title<input id="m-gtitle" placeholder="Neon Loop"></label>
+    <div class="row"><button class="btn secondary" id="m-cancel">Cancel</button><button class="btn primary" id="m-ok">Download & Apply</button></div>
+  `, (close) => {
+    $('m-cancel').onclick = close;
+    $('m-ok').onclick = async () => {
+      $('m-ok').textContent = 'Downloading…';
+      try {
+        const added = await window.driftwall.importGIFURL($('m-gurl').value, $('m-gtitle').value);
+        await window.driftwall.applyWallpaper(added.id, state.settings.lastSelectedDisplayKey || 'ALL');
+        selectedId = added.id;
+        close();
+      } catch (e) { showToast(e.message); $('m-ok').textContent = 'Download & Apply'; }
+    };
+  });
+
+  $('btn-settings').onclick = () => showModal(`
+    <h3>DriftWall Settings (v${state.version})</h3>
+    <label class="field">Performance Mode
+      <select id="s-perf">
+        <option value="eco" ${state.settings.performanceProfile === 'eco' ? 'selected' : ''}>Eco (15 FPS)</option>
+        <option value="balanced" ${state.settings.performanceProfile === 'balanced' ? 'selected' : ''}>Balanced (30 FPS)</option>
+        <option value="smooth" ${state.settings.performanceProfile === 'smooth' ? 'selected' : ''}>Smooth (60 FPS)</option>
+      </select>
+    </label>
+    <label class="field-row"><span>Keep Running in System Tray</span><input type="checkbox" id="s-tray" ${state.settings.keepRunningInTray !== false ? 'checked' : ''}></label>
+    <label class="field-row"><span>Pause on Battery</span><input type="checkbox" id="s-bat" ${state.settings.pauseOnBattery ? 'checked' : ''}></label>
+    <label class="field-row"><span>Auto-Check Updates</span><input type="checkbox" id="s-upd" ${state.settings.autoCheckUpdates !== false ? 'checked' : ''}></label>
+    <label class="field">Community Catalog URL<input id="s-comm" value="${escapeHTML(state.settings.communityCatalogURL || '')}"></label>
+    <div class="row">
+      <button class="btn secondary" id="s-check-upd">Check Updates</button>
+      <div class="spacer"></div>
+      <button class="btn secondary" id="s-cancel">Cancel</button>
+      <button class="btn primary" id="s-save">Save</button>
+    </div>
+  `, (close) => {
+    $('s-cancel').onclick = close;
+    $('s-check-upd').onclick = async () => {
+      const r = await window.driftwall.checkUpdates(true);
+      showToast(r.available ? `Update v${r.info.version} available!` : (r.ok ? 'Up to date!' : r.error));
+    };
+    $('s-save').onclick = () => {
+      window.driftwall.saveSettings({
+        performanceProfile: $('s-perf').value,
+        keepRunningInTray: $('s-tray').checked,
+        pauseOnBattery: $('s-bat').checked,
+        autoCheckUpdates: $('s-upd').checked,
+        communityCatalogURL: $('s-comm').value.trim()
+      });
+      close();
+    };
+  });
+
+  $('insp-title').onchange = () => {
+    const it = selectedItem();
+    if (!it) return;
+    const updated = state.items.map(i => i.id === it.id ? { ...i, title: $('insp-title').value.trim() || i.title } : i);
+    window.driftwall.saveItems(updated.map(({ resolvedURL, ...rest }) => rest));
+  };
+  $('insp-fav').onclick = () => { if (selectedId) window.driftwall.toggleFavorite(selectedId); };
+  $('insp-apply').onclick = () => { if (selectedId) { window.driftwall.applyWallpaper(selectedId, state.settings.lastSelectedDisplayKey || 'ALL'); showToast('Wallpaper applied!'); } };
+  $('insp-delete').onclick = () => { if (selectedId) { const id = selectedId; selectedId = null; window.driftwall.deleteItem(id); } };
+  $('modal-backdrop').onclick = (e) => { if (e.target.id === 'modal-backdrop') $('modal-backdrop').classList.add('hidden'); };
+
+  window.driftwall.onStateChanged((s) => { state = s; renderAll(); });
+  window.driftwall.onUpdateAvailable((info) => {
+    const pill = $('update-pill');
+    pill.textContent = `↓ Update v${info.version} available`;
+    pill.classList.remove('hidden');
+    pill.onclick = () => window.driftwall.openExternal(info.downloadURL || info.htmlURL);
+  });
+}
+
+(async () => {
+  bindUI();
+  initStudio();
+  state = await window.driftwall.getState();
+  renderAll();
+})();

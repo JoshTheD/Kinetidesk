@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DriftWall Studio</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">◈</div>
+      <div>
+        <div class="brand-title">DriftWall</div>
+        <div class="brand-status"><span class="dot" id="status-dot"></span><span id="status-text">Live on Desktop</span></div>
+      </div>
+    </div>
+
+    <button id="update-pill" class="update-pill hidden"></button>
+
+    <div class="sidebar-scroll">
+      <div class="nav-label">WORKSPACE</div>
+      <button class="nav-item active" data-section="library"><span>Library</span><span class="pill" id="nav-count-lib">0</span></button>
+      <button class="nav-item" data-section="studio"><span>Design Studio</span><span class="pill">GIF</span></button>
+      <button class="nav-item" data-section="community"><span>Community</span><span class="pill" id="nav-count-comm">0</span></button>
+
+      <div id="filters-block">
+        <div class="nav-label">FILTERS</div>
+        <button class="nav-item sub active" data-filter="all"><span>Installed</span><span class="pill" id="flt-all">0</span></button>
+        <button class="nav-item sub" data-filter="gif"><span>GIFs</span><span class="pill" id="flt-gif">0</span></button>
+        <button class="nav-item sub" data-filter="web"><span>Web Pages</span><span class="pill" id="flt-web">0</span></button>
+        <button class="nav-item sub" data-filter="fav"><span>Favorites</span><span class="pill" id="flt-fav">0</span></button>
+        <button class="nav-item sub" data-filter="preset"><span>Built-in</span><span class="pill" id="flt-preset">0</span></button>
+      </div>
+
+      <div class="nav-label row">
+        <span>DISPLAYS</span>
+        <label class="mini-switch" title="Mirror across all displays">
+          <input type="checkbox" id="chk-mirror" checked>
+          <span>Mirror</span>
+        </label>
+      </div>
+      <div id="displays-list"></div>
+
+      <div class="rotation-card">
+        <div class="row">
+          <strong>Playlist Cycle</strong>
+          <input type="checkbox" id="chk-rotate">
+        </div>
+        <div class="muted small" id="rotation-hint">Auto-rotate favorites on a timer</div>
+        <button class="btn secondary full" id="btn-next-wp">Next Wallpaper</button>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <button class="btn secondary icon-btn" id="btn-pause" title="Pause / Resume">⏸</button>
+      <button class="btn secondary icon-btn" id="btn-mute" title="Mute / Unmute">🔇</button>
+      <button class="btn secondary fps-btn" id="btn-fps" title="Cycle FPS cap">30 FPS</button>
+      <button class="btn secondary icon-btn" id="btn-settings" title="Settings">⚙</button>
+    </div>
+  </aside>
+
+  <!-- CENTER WORKSPACE -->
+  <main class="main">
+    <!-- LIBRARY -->
+    <section id="section-library" class="section active">
+      <header class="toolbar">
+        <input id="search-input" class="search" type="search" placeholder="Search wallpapers, domains, tags…">
+        <select id="sort-select" class="select">
+          <option value="newest">Recently Added</option>
+          <option value="name">Name (A–Z)</option>
+          <option value="fav">Favorites First</option>
+          <option value="type">Type</option>
+        </select>
+        <div class="spacer"></div>
+        <button class="btn secondary" id="btn-import-gif">+ GIF</button>
+        <button class="btn secondary" id="btn-import-html">+ HTML</button>
+        <button class="btn primary" id="btn-add-web">+ Website</button>
+        <button class="btn secondary" id="btn-add-gif-url">GIF URL</button>
+      </header>
+
+      <div class="content-scroll">
+        <div id="hero-banner" class="hero hidden">
+          <div class="hero-thumb" id="hero-thumb"></div>
+          <div class="hero-meta">
+            <div class="hero-status"><span class="dot live"></span><span id="hero-badge">CURRENTLY RUNNING</span></div>
+            <div class="hero-title" id="hero-title">—</div>
+            <div class="muted small" id="hero-sub">—</div>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn secondary" id="hero-pause">Pause</button>
+          <button class="btn secondary" id="hero-next">Next</button>
+        </div>
+
+        <div id="gallery-grid" class="grid"></div>
+      </div>
+    </section>
+
+    <!-- DESIGN STUDIO -->
+    <section id="section-studio" class="section">
+      <div class="studio-layout">
+        <div class="studio-stage">
+          <div class="row">
+            <div>
+              <h2>GIF Design Studio</h2>
+              <p class="muted small">Turn any image or sequence into a looping animated GIF wallpaper.</p>
+            </div>
+            <div class="spacer"></div>
+            <input type="file" id="studio-file-input" accept="image/*" multiple hidden>
+            <button class="btn primary" id="studio-add-images">Choose Image(s)…</button>
+          </div>
+          <div class="studio-canvas-wrap">
+            <canvas id="studio-canvas" width="640" height="400"></canvas>
+            <div id="studio-empty" class="studio-empty">
+              <div class="empty-icon">▣</div>
+              <div>Choose one or more images (PNG, JPG, WebP) to animate</div>
+            </div>
+          </div>
+          <div id="studio-effects" class="effects-row"></div>
+        </div>
+
+        <div class="studio-panel">
+          <div class="panel-scroll">
+            <div class="sec-title">Export Details</div>
+            <label class="field">Title<input id="studio-title" value="My Animated Wallpaper"></label>
+            <label class="field">Tags (comma separated)<input id="studio-tags" value="studio, motion"></label>
+
+            <div class="sec-title">Output</div>
+            <label class="field">Resolution
+              <select id="studio-res">
+                <option value="640x400">640 × 400</option>
+                <option value="800x500">800 × 500</option>
+              </select>
+            </label>
+            <label class="field">FPS
+              <select id="studio-fps">
+                <option value="12">12 FPS</option>
+                <option value="15" selected>15 FPS</option>
+                <option value="20">20 FPS</option>
+              </select>
+            </label>
+            <label class="field">Duration: <span id="studio-dur-val">3.0s</span>
+              <input id="studio-dur" type="range" min="2" max="6" step="0.5" value="3">
+            </label>
+            <label class="field">Intensity: <span id="studio-int-val">55%</span>
+              <input id="studio-int" type="range" min="0.1" max="1" step="0.05" value="0.55">
+            </label>
+            <label class="field">Vignette: <span id="studio-vig-val">20%</span>
+              <input id="studio-vig" type="range" min="0" max="1" step="0.05" value="0.2">
+            </label>
+            <div id="studio-progress" class="muted small hidden">Encoding… 0%</div>
+          </div>
+          <div class="panel-footer">
+            <button class="btn primary full" id="studio-export">Create & Add to Library</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMMUNITY HUB -->
+    <section id="section-community" class="section">
+      <header class="toolbar">
+        <div>
+          <strong style="font-size:15px">Community Hub</strong>
+          <div class="muted small" id="comm-status">Syncs across all DriftWall users</div>
+        </div>
+        <div class="spacer"></div>
+        <input id="comm-search" class="search" type="search" placeholder="Search community…">
+        <button class="btn secondary" id="btn-comm-sync">Sync</button>
+        <button class="btn primary" id="btn-comm-share">Share GIF</button>
+      </header>
+      <div class="content-scroll">
+        <div id="comm-tags" class="tags-row"></div>
+        <div id="comm-grid" class="grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- RIGHT INSPECTOR -->
+  <aside id="inspector" class="inspector">
+    <div id="insp-empty" class="insp-empty">Select a wallpaper to adjust settings</div>
+    <div id="insp-body" class="insp-body hidden">
+      <div class="insp-preview" id="insp-preview"></div>
+      <div class="insp-header">
+        <input id="insp-title" class="insp-title" type="text">
+        <button id="insp-fav" class="btn secondary icon-btn" title="Favorite">♡</button>
+      </div>
+      <div class="row gap8">
+        <button id="insp-apply" class="btn primary full">Set as Wallpaper</button>
+        <button id="insp-delete" class="btn danger icon-btn" title="Delete">✕</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="adjust">Adjust</button>
+        <button class="tab" data-tab="visuals">Visuals</button>
+        <button class="tab" data-tab="source">Source</button>
+      </div>
+
+      <div class="insp-scroll">
+        <div id="tab-adjust" class="tab-pane active"></div>
+        <div id="tab-visuals" class="tab-pane"></div>
+        <div id="tab-source" class="tab-pane"></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- MODAL -->
+<div id="modal-backdrop" class="modal-backdrop hidden">
+  <div class="modal" id="modal-content"></div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="gif-encoder.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

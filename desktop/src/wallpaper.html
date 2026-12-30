@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DriftWall Surface</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #090B11;
+    user-select: none;
+  }
+  #stage {
+    position: fixed; inset: 0; overflow: hidden; background: #090B11;
+  }
+  #gif-img {
+    width: 100%; height: 100%; display: none;
+    object-fit: cover; transform-origin: center center;
+  }
+  #web-view {
+    width: 100%; height: 100%; border: 0; display: none;
+    transform-origin: center center;
+  }
+  #tint-layer {
+    position: fixed; inset: 0; pointer-events: none; mix-blend-mode: color; display: none;
+  }
+  #vignette-layer {
+    position: fixed; inset: 0; pointer-events: none; display: none;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <img id="gif-img" alt="">
+  <webview id="web-view" allowpopups="false"></webview>
+</div>
+<div id="tint-layer"></div>
+<div id="vignette-layer"></div>
+<script>
+const stage = document.getElementById('stage');
+const gifImg = document.getElementById('gif-img');
+const webView = document.getElementById('web-view');
+const tintLayer = document.getElementById('tint-layer');
+const vignetteLayer = document.getElementById('vignette-layer');
+
+let lastURL = '';
+let lastKind = '';
+let refreshTimer = null;
+let lastRefreshSec = 0;
+
+function applyFilters(el, adj) {
+  const parts = [];
+  if (Math.abs((adj.brightness || 0)) > 0.002) parts.push(`brightness(${(1 + adj.brightness).toFixed(3)})`);
+  if (Math.abs((adj.contrast ?? 1) - 1) > 0.005) parts.push(`contrast(${adj.contrast.toFixed(3)})`);
+  if (Math.abs((adj.saturation ?? 1) - 1) > 0.005) parts.push(`saturate(${adj.saturation.toFixed(3)})`);
+  if (Math.abs(adj.hueRotation || 0) > 0.5) parts.push(`hue-rotate(${adj.hueRotation.toFixed(1)}deg)`);
+  if ((adj.blurRadius || 0) > 0.05) parts.push(`blur(${adj.blurRadius.toFixed(1)}px)`);
+  el.style.filter = parts.length ? parts.join(' ') : 'none';
+  el.style.opacity = String(adj.opacity ?? 1);
+}
+
+function applyOverlays(adj) {
+  stage.style.background = adj.backdropHex || '#090B11';
+  if ((adj.tintStrength || 0) > 0.005) {
+    tintLayer.style.display = 'block';
+    tintLayer.style.background = adj.tintHex || '#00D4FF';
+    tintLayer.style.opacity = String(adj.tintStrength);
+  } else {
+    tintLayer.style.display = 'none';
+  }
+  if ((adj.vignette || 0) > 0.005) {
+    vignetteLayer.style.display = 'block';
+    vignetteLayer.style.background = `radial-gradient(circle at center, transparent 35%, rgba(0,0,0,${(adj.vignette * 0.85).toFixed(3)}) 100%)`;
+  } else {
+    vignetteLayer.style.display = 'none';
+  }
+}
+
+function injectWebState(paused, muted, fps, adj) {
+  const hideSB = adj.hideScrollbars !== false
+    ? 'html,body{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}'
+    : '';
+  const pauseCSS = paused
+    ? '*,*::before,*::after{animation-play-state:paused!important;transition:none!important}'
+    : '';
+  const css = JSON.stringify(`${hideSB}\n${pauseCSS}\n${adj.customCSS || ''}`);
+  const js = `
+    (function(){
+      var s = document.getElementById('driftwall-css');
+      if (!s) { s = document.createElement('style'); s.id = 'driftwall-css'; document.head.appendChild(s); }
+      s.textContent = ${css};
+      window.__dwPaused = ${paused ? 'true' : 'false'};
+      window.__dwTargetFPS = ${fps};
+      window.dispatchEvent(new CustomEvent('driftwall:state', { detail: { paused: window.__dwPaused, fps: ${fps} } }));
+      document.querySelectorAll('video,audio').forEach(function(m){
+        m.muted = ${muted ? 'true' : 'false'};
+        if (${paused ? 'true' : 'false'}) m.pause();
+      });
+    })();
+  `;
+  webView.executeJavaScript(js).catch(() => {});
+  if (adj.customJS && adj.customJS.trim()) {
+    webView.executeJavaScript(adj.customJS).catch(() => {});
+  }
+}
+
+let latestPayload = null;
+webView.addEventListener('did-finish-load', () => {
+  if (latestPayload && latestPayload.kind === 'web') {
+    injectWebState(latestPayload.isPaused, latestPayload.isMuted, latestPayload.maxFPS || 30, latestPayload.adjustments || {});
+  }
+});
+
+window.driftwall.onWallpaperPayload((p) => {
+  latestPayload = p;
+  const adj = p.adjustments || {};
+  applyOverlays(adj);
+
+  if (p.kind === 'gif') {
+    webView.style.display = 'none';
+    gifImg.style.display = 'block';
+    if (lastURL !== p.url || lastKind !== 'gif') {
+      gifImg.src = p.url;
+      lastURL = p.url;
+      lastKind = 'gif';
+    }
+    const fitMap = { fill: 'cover', fit: 'contain', stretch: 'fill', center: 'none' };
+    gifImg.style.objectFit = fitMap[adj.fitMode] || 'cover';
+    const sx = (adj.zoom || 1) * (adj.flipHorizontal ? -1 : 1);
+    const sy = (adj.zoom || 1) * (adj.flipVertical ? -1 : 1);
+    const ox = (adj.offsetX || 0) * 45;
+    const oy = (adj.offsetY || 0) * 45;
+    gifImg.style.transform = `translate(${ox}%, ${oy}%) scale(${sx}, ${sy})`;
+    applyFilters(gifImg, adj);
+    if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; lastRefreshSec = 0; }
+  } else {
+    gifImg.style.display = 'none';
+    webView.style.display = 'block';
+    if (lastURL !== p.url || lastKind !== 'web') {
+      webView.src = p.url;
+      lastURL = p.url;
+      lastKind = 'web';
+    }
+    const sx = (adj.flipHorizontal ? -1 : 1);
+    const sy = (adj.flipVertical ? -1 : 1);
+    const ox = (adj.offsetX || 0) * 35;
+    const oy = (adj.offsetY || 0) * 35;
+    webView.style.transform = `translate(${ox}%, ${oy}%) scale(${sx}, ${sy})`;
+    applyFilters(webView, adj);
+    if (typeof webView.setZoomFactor === 'function') {
+      try { webView.setZoomFactor(Math.max(0.35, Math.min(3.0, adj.webZoom || 1))); } catch {}
+    }
+    injectWebState(p.isPaused, p.isMuted, p.maxFPS || 30, adj);
+
+    const refreshSec = Number(adj.autoRefreshSeconds) || 0;
+    if (refreshSec !== lastRefreshSec) {
+      if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+      lastRefreshSec = refreshSec;
+      if (refreshSec > 0) {
+        refreshTimer = setInterval(() => {
+          if (latestPayload && !latestPayload.isPaused) webView.reload();
+        }, refreshSec * 1000);
+      }
+    }
+  }
+});
+</script>
+</body>
+</html>

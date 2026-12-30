@@ -3,6 +3,8 @@
 DriftWall.app/
 DerivedData/
 .swiftpm/
+desktop/node_modules/
+desktop/dist/
 
 # macOS
 .DS_Store
