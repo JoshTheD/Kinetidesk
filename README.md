@@ -2,6 +2,32 @@
 
 A native macOS live wallpaper studio inspired by **Wallpaper Engine**. Display animated GIFs and live interactive web pages behind your desktop icons, with real-time adjustments directly in the app's homepage.
 
+## Easy Install (Recommended)
+
+1. **Download the latest release**
+   - Go to the [Releases page](https://github.com/JoshTheD/driftwall/releases/latest).
+   - Under **Assets**, click **`DriftWall-v1.0.0-macOS-arm64.zip`** to download it.
+2. **Unzip the archive**
+   - Open your `Downloads` folder and double-click `DriftWall-v1.0.0-macOS-arm64.zip`.
+   - This extracts **`DriftWall.app`**.
+3. **Move to Applications**
+   - Drag **`DriftWall.app`** into your **`Applications`** folder (optional, but recommended so it stays organized and easy to find in Spotlight).
+4. **Open DriftWall (First Launch)**
+   - Because DriftWall is an independent open-source app signed ad-hoc (not Apple-notarized), macOS Gatekeeper may show a warning on first launch.
+   - **Option A (macOS UI):** Open **Applications**, **right-click** (or Control-click) **`DriftWall.app`**, click **Open**, and click **Open** again in the dialog. (On macOS 15+, if blocked, go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.)
+   - **Option B (Terminal):** Clear the download quarantine flag and launch:
+     ```bash
+     xattr -cr /Applications/DriftWall.app
+     open /Applications/DriftWall.app
+     ```
+5. **Start customizing!**
+   - Pick one of the 6 built-in presets right from the homepage, or click **Add Wallpaper** to import a `.gif` file, download a GIF from a URL, add any live website, or drop `.gif` / `.html` files directly onto the window.
+   - Closing the studio window keeps your wallpaper running in the **menu bar** (sparkles TV icon).
+
+> **System Requirements:** macOS 14.0 (Sonoma) or newer on Apple Silicon (`arm64`: M1, M2, M3, M4+). Intel Macs can build from source below.
+
+---
+
 ## Features
 
 - **Animated GIF Wallpapers** — Smooth `ImageIO` / `CALayer` playback with adjustable speed (`0.1×`–`3.0×`), fit mode (`Fill`, `Fit`, `Stretch`, `Center`), zoom, X/Y offset, flip H/V, and backdrop color.
@@ -18,24 +44,40 @@ A native macOS live wallpaper studio inspired by **Wallpaper Engine**. Display a
   - Web: *Aurora Drift*, *Neon Synth Grid*, *Minimal Glass Clock*, *Rainy Lo-Fi Window*
   - GIF: *Prism Wave*, *Starfall Bokeh*
 
-## Requirements
+---
 
-- macOS 14.0+ (Apple Silicon `arm64` build script configured; Intel works by adjusting `-target`)
-- Xcode Command Line Tools or Xcode
+## Build from Source
 
-## Build & Run
+Requires macOS 14.0+ and Xcode (or Xcode Command Line Tools).
 
 ```bash
-chmod +x build_app.sh scripts/generate_assets.swift
+# 1. Clone the repository
+git clone https://github.com/JoshTheD/driftwall.git
+cd driftwall
+
+# 2. Build and sign DriftWall.app
+chmod +x build_app.sh
 ./build_app.sh
+
+# 3. Launch the app
 open DriftWall.app
 ```
 
-To regenerate the bundled GIF presets and `AppIcon.icns`:
+*(Building on an Intel Mac? Change `-target arm64-apple-macosx14.0` to `-target x86_64-apple-macosx14.0` in `build_app.sh`.)*
+
+### Run Automated Tests
+
+```bash
+./tests/run_tests.sh
+```
+
+### Regenerate Built-in GIF Presets & App Icon
 
 ```bash
 swift scripts/generate_assets.swift "$(pwd)"
 ```
+
+---
 
 ## Keyboard Shortcuts
 
@@ -43,7 +85,8 @@ swift scripts/generate_assets.swift "$(pwd)"
 - `⌘⇧N` — Next wallpaper
 - `⌘⇧M` — Mute / Unmute audio
 
-## Storage
+## Uninstall & Data Location
 
-Imported GIFs, HTML pages, library metadata, and settings are stored in:
-`~/Library/Application Support/DriftWall/`
+- Imported GIFs, HTML pages, library metadata, and settings are stored in:
+  `~/Library/Application Support/DriftWall/`
+- To uninstall, quit DriftWall from the menu bar, drag `DriftWall.app` to the Trash, and optionally remove the Application Support folder above.
