@@ -29,6 +29,7 @@ echo "▸ Compiling DriftWall test runner..."
     -framework WebKit \
     -framework ImageIO \
     -framework CoreGraphics \
+    -framework CoreImage \
     -framework QuartzCore \
     -framework IOKit \
     -framework UniformTypeIdentifiers \

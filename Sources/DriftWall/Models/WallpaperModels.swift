@@ -107,6 +107,14 @@ enum RotationScope: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum AppSection: String, CaseIterable, Identifiable {
+    case library
+    case studio
+    case community
+
+    var id: String { rawValue }
+}
+
 enum InspectorTab: String, CaseIterable, Identifiable {
     case adjust
     case visuals
@@ -282,6 +290,10 @@ struct AppSettings: Codable, Equatable {
     var rotationShuffle: Bool = false
     var rotationScope: RotationScope = .favorites
     var keepRunningInMenuBar: Bool = true
+    var autoCheckUpdates: Bool = true
+    var skippedUpdateVersion: String? = nil
+    var communityCatalogURL: String = "https://raw.githubusercontent.com/JoshTheD/driftwall/main/community/catalog.json"
+    var authorName: String = ""
     var activeWallpaperByDisplay: [String: UUID] = [:]
     var lastSelectedDisplayKey: String = "ALL"
 
@@ -305,6 +317,11 @@ struct AppSettings: Codable, Equatable {
         rotationShuffle = try c.decodeIfPresent(Bool.self, forKey: .rotationShuffle) ?? false
         rotationScope = try c.decodeIfPresent(RotationScope.self, forKey: .rotationScope) ?? .favorites
         keepRunningInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepRunningInMenuBar) ?? true
+        autoCheckUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
+        skippedUpdateVersion = try c.decodeIfPresent(String.self, forKey: .skippedUpdateVersion)
+        communityCatalogURL = try c.decodeIfPresent(String.self, forKey: .communityCatalogURL)
+            ?? "https://raw.githubusercontent.com/JoshTheD/driftwall/main/community/catalog.json"
+        authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? ""
         activeWallpaperByDisplay = try c.decodeIfPresent([String: UUID].self, forKey: .activeWallpaperByDisplay) ?? [:]
         lastSelectedDisplayKey = try c.decodeIfPresent(String.self, forKey: .lastSelectedDisplayKey) ?? "ALL"
     }

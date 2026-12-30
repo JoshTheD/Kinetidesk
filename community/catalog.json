@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-30T21:25:00Z",
+  "items": [
+    {
+      "id": "prism-wave-starter",
+      "title": "Prism Wave",
+      "author": "DriftWall",
+      "description": "Layered neon cyan & violet luminous waves looping seamlessly.",
+      "kind": "gif",
+      "url": "https://raw.githubusercontent.com/JoshTheD/driftwall/main/Resources/Presets/prism_wave.gif",
+      "tags": ["abstract", "neon", "waves", "starter"],
+      "width": 640,
+      "height": 400,
+      "frameCount": 42,
+      "dateAdded": "2026-12-30T19:26:00Z"
+    },
+    {
+      "id": "starfall-bokeh-starter",
+      "title": "Starfall Bokeh",
+      "author": "DriftWall",
+      "description": "Drifting twilight bokeh orbs across a twinkling starry sky.",
+      "kind": "gif",
+      "url": "https://raw.githubusercontent.com/JoshTheD/driftwall/main/Resources/Presets/starfall_bokeh.gif",
+      "tags": ["bokeh", "stars", "ambient", "dark"],
+      "width": 640,
+      "height": 400,
+      "frameCount": 42,
+      "dateAdded": "2026-12-30T19:26:00Z"
+    }
+  ]
+}

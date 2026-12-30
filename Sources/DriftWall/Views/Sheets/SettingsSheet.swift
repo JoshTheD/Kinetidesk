@@ -5,6 +5,8 @@ struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var store: WallpaperStore
     @ObservedObject var engine: WallpaperEngine
+    @ObservedObject var updateManager: UpdateManager
+    @ObservedObject var community: CommunityService
     @State private var cacheSize: String = ""
 
     var body: some View {
@@ -131,6 +133,55 @@ struct SettingsSheet: View {
                             title: "Shuffle Order",
                             isOn: binding(\.rotationShuffle)
                         )
+                    }
+
+                    settingsCard {
+                        DWSectionHeader(title: "Updates & Community", icon: "arrow.triangle.2.circlepath")
+                        DWToggleRow(
+                            title: "Automatically Check for Updates",
+                            subtitle: "Current version v\(updateManager.currentVersion) • Checks GitHub Releases",
+                            isOn: binding(\.autoCheckUpdates)
+                        )
+                        HStack {
+                            if let msg = updateManager.statusMessage {
+                                Text(msg)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(updateManager.availableUpdate != nil ? DWTheme.accent : DWTheme.textSecondary)
+                            } else if let err = updateManager.errorMessage {
+                                Text(err)
+                                    .font(.system(size: 11))
+                                    .foregroundColor(DWTheme.danger)
+                            } else {
+                                Text("GitHub Releases auto-installer")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(DWTheme.textMuted)
+                            }
+                            Spacer()
+                            Button(updateManager.isChecking ? "Checking…" : "Check Now") {
+                                updateManager.checkForUpdates(userInitiated: true)
+                            }
+                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                            .disabled(updateManager.isChecking)
+                        }
+                        Divider().background(DWTheme.border)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Community Catalog URL")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(DWTheme.textSecondary)
+                            HStack(spacing: 6) {
+                                TextField("https://raw.githubusercontent.com/…/catalog.json", text: binding(\.communityCatalogURL))
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundColor(.white)
+                                    .padding(6)
+                                    .background(RoundedRectangle(cornerRadius: 6).fill(DWTheme.bgPanel))
+                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(DWTheme.border, lineWidth: 0.8))
+                                Button("Sync") {
+                                    community.refresh()
+                                }
+                                .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                            }
+                        }
                     }
 
                     settingsCard {

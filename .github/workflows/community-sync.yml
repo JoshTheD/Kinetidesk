@@ -1,0 +1,101 @@
+name: Community Wallpaper Sync
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  publish:
+    if: github.event.label.name == 'approved' && contains(github.event.issue.labels.*.name, 'community-wallpaper')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Add approved GIF to community catalog
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request, datetime, pathlib
+
+          body = os.environ.get("ISSUE_BODY", "")
+          issue_title = os.environ.get("ISSUE_TITLE", "").replace("[Community]", "").strip()
+          issue_num = os.environ.get("ISSUE_NUMBER", "")
+          repo = os.environ["REPO"]
+
+          def section(heading):
+              m = re.search(rf"###\s+{re.escape(heading)}\s*\n(.*?)(?=\n###\s+|\Z)", body, re.S | re.I)
+              return m.group(1).strip() if m else ""
+
+          title = section("Wallpaper Title") or issue_title or f"Community Wallpaper #{issue_num}"
+          author = section("Author") or f"@{os.environ.get('ISSUE_AUTHOR', 'community')}"
+          desc = section("Description")
+          raw_tags = section("Tags")
+          tags = [t.strip().lower() for t in raw_tags.split(",") if t.strip()] or ["community", "gif"]
+          gif_block = section("GIF File or Direct URL")
+
+          url_match = re.search(r"https?://[^\s\)\]>\"']+", gif_block)
+          if not url_match:
+              raise SystemExit("No GIF URL found in issue body.")
+          gif_url = url_match.group(0)
+
+          slug_base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:36] or f"wallpaper-{issue_num}"
+          slug = f"{slug_base}-{issue_num}"
+          gifs_dir = pathlib.Path("community/gifs")
+          gifs_dir.mkdir(parents=True, exist_ok=True)
+          out_path = gifs_dir / f"{slug}.gif"
+
+          req = urllib.request.Request(gif_url, headers={"User-Agent": "DriftWall-Sync"})
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              data = resp.read()
+          if len(data) > 15 * 1024 * 1024:
+              raise SystemExit("GIF exceeds 15 MB community limit.")
+          out_path.write_bytes(data)
+
+          catalog_path = pathlib.Path("community/catalog.json")
+          if catalog_path.exists():
+              catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+          else:
+              catalog = {"version": 1, "items": []}
+
+          now = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+          entry = {
+              "id": slug,
+              "title": title,
+              "author": author,
+              "description": desc or None,
+              "kind": "gif",
+              "url": f"https://raw.githubusercontent.com/{repo}/main/community/gifs/{slug}.gif",
+              "tags": tags,
+              "dateAdded": now
+          }
+          catalog["updatedAt"] = now
+          catalog["items"] = [entry] + [i for i in catalog.get("items", []) if i.get("id") != slug]
+          catalog_path.write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
+          print(f"Added {title} ({out_path})")
+          PY
+
+      - name: Commit updated catalog
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add community/
+          git diff --cached --quiet || git commit -m "community: publish approved wallpaper from #${{ github.event.issue.number }}"
+          git push
+
+      - name: Thank contributor and close issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue comment "${{ github.event.issue.number }}" --body "Published to the DriftWall Community Hub! Every user will receive it on their next sync."
+          gh issue close "${{ github.event.issue.number }}"

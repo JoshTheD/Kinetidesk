@@ -1,0 +1,40 @@
+name: Community Wallpaper Submission
+description: Share an animated GIF wallpaper with all DriftWall users
+title: "[Community] "
+labels: ["community-wallpaper"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Submit a GIF wallpaper (created in **DriftWall Design Studio** or your own loop). Once a maintainer adds the `approved` label, a GitHub Action automatically adds it to `community/catalog.json` so every DriftWall user receives it on sync!
+  - type: input
+    id: title
+    attributes:
+      label: Wallpaper Title
+      placeholder: Neon Sunset Loop
+    validations:
+      required: true
+  - type: input
+    id: author
+    attributes:
+      label: Author
+      placeholder: "@yourhandle"
+    validations:
+      required: true
+  - type: input
+    id: tags
+    attributes:
+      label: Tags
+      placeholder: neon, nature, loop
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      placeholder: Brief description of your wallpaper
+  - type: textarea
+    id: gif
+    attributes:
+      label: GIF File or Direct URL
+      description: Drag and drop your `.gif` file right into this box (or paste a direct `https://...gif` link).
+    validations:
+      required: true

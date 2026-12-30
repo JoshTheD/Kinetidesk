@@ -1,0 +1,322 @@
+import Foundation
+import AppKit
+import ImageIO
+
+struct CommunityCatalog: Codable, Equatable {
+    var version: Int = 1
+    var updatedAt: String?
+    var items: [CommunityWallpaper]
+}
+
+struct CommunityWallpaper: Identifiable, Codable, Equatable, Hashable {
+    var id: String
+    var title: String
+    var author: String
+    var description: String?
+    var kind: WallpaperKind
+    var url: String
+    var thumbnailURL: String?
+    var tags: [String]
+    var width: Int?
+    var height: Int?
+    var frameCount: Int?
+    var dateAdded: String?
+
+    var resolutionLabel: String {
+        if let w = width, let h = height {
+            return "\(w)×\(h)"
+        }
+        return kind.label
+    }
+}
+
+@MainActor
+final class CommunityService: ObservableObject {
+    @Published private(set) var items: [CommunityWallpaper] = []
+    @Published private(set) var isLoading = false
+    @Published private(set) var lastSynced: Date?
+    @Published private(set) var errorMessage: String?
+    @Published private(set) var installingIDs: Set<String> = []
+    @Published private(set) var thumbnailVersion: Int = 0
+
+    private let store: WallpaperStore
+    private let cacheFileURL: URL
+    private let thumbCache = NSCache<NSString, NSImage>()
+    private var inFlightThumbs = Set<String>()
+
+    init(store: WallpaperStore) {
+        self.store = store
+        self.cacheFileURL = store.appSupportURL.appendingPathComponent("community_catalog.json")
+        self.thumbCache.countLimit = 48
+        loadCachedCatalog()
+    }
+
+    private func loadCachedCatalog() {
+        guard let data = try? Data(contentsOf: cacheFileURL),
+              let catalog = try? JSONDecoder().decode(CommunityCatalog.self, from: data) else {
+            return
+        }
+        items = catalog.items
+    }
+
+    func refresh() {
+        guard !isLoading else { return }
+        guard let url = URL.normalizedWebURL(from: store.settings.communityCatalogURL) else {
+            errorMessage = "Invalid Community catalog URL."
+            return
+        }
+        isLoading = true
+        errorMessage = nil
+
+        Task { @MainActor in
+            defer { self.isLoading = false }
+            do {
+                var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+                req.setValue("DriftWall/1.0", forHTTPHeaderField: "User-Agent")
+                let (data, response) = try await URLSession.shared.data(for: req)
+                if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                    throw NSError(domain: "DriftWallCommunity", code: http.statusCode,
+                                  userInfo: [NSLocalizedDescriptionKey: "Could not reach community catalog (HTTP \(http.statusCode))."])
+                }
+                let catalog = try JSONDecoder().decode(CommunityCatalog.self, from: data)
+                self.items = catalog.items
+                self.lastSynced = Date()
+                try? data.write(to: self.cacheFileURL, options: .atomic)
+            } catch {
+                self.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func thumbnail(for item: CommunityWallpaper) -> NSImage? {
+        let key = item.id as NSString
+        if let cached = thumbCache.object(forKey: key) {
+            return cached
+        }
+        let targetStr = item.thumbnailURL ?? item.url
+        guard let url = URL(string: targetStr), !inFlightThumbs.contains(item.id) else {
+            return nil
+        }
+        inFlightThumbs.insert(item.id)
+        let itemID = item.id
+        Task { @MainActor [weak self] in
+            defer { self?.inFlightThumbs.remove(itemID) }
+            let cg: CGImage? = await Task.detached(priority: .utility) {
+                guard let (data, _) = try? await URLSession.shared.data(from: url),
+                      let src = CGImageSourceCreateWithData(data as CFData, nil) else {
+                    return nil
+                }
+                let opts: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 480
+                ]
+                return CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
+                    ?? CGImageSourceCreateImageAtIndex(src, 0, nil)
+            }.value
+            if let cg = cg, let self = self {
+                let nsImg = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                self.thumbCache.setObject(nsImg, forKey: key)
+                self.thumbnailVersion += 1
+            }
+        }
+        return nil
+    }
+
+    func isInstalled(_ item: CommunityWallpaper) -> Bool {
+        let tag = "community:\(item.id)"
+        return store.items.contains(where: { $0.tags.contains(tag) })
+    }
+
+    func install(_ item: CommunityWallpaper, engine: WallpaperEngine, displayKey: String, applyImmediately: Bool) async -> WallpaperItem? {
+        installingIDs.insert(item.id)
+        defer { installingIDs.remove(item.id) }
+
+        do {
+            let localItem: WallpaperItem
+            if item.kind == .gif {
+                var imported = try await store.downloadAndImportGIF(from: item.url, title: item.title)
+                imported.tags = Array(Set(imported.tags + item.tags + ["community", "community:\(item.id)"]))
+                store.update(imported)
+                localItem = imported
+            } else {
+                guard var added = store.addWebsite(urlString: item.url, title: item.title, interactive: true) else {
+                    return nil
+                }
+                added.tags = Array(Set(added.tags + item.tags + ["community", "community:\(item.id)"]))
+                store.update(added)
+                localItem = added
+            }
+            if applyImmediately {
+                engine.apply(localItem, to: displayKey)
+            }
+            store.showToast("Installed \"\(item.title)\" from Community")
+            return localItem
+        } catch {
+            self.errorMessage = "Install failed: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    // MARK: - Publishing
+
+    func buildGitHubIssueURL(title: String, author: String, description: String, tags: [String], gifURLOrPlaceholder: String) -> URL? {
+        var components = URLComponents(string: "https://github.com/JoshTheD/driftwall/issues/new")!
+        let body = """
+        ### Wallpaper Title
+        \(title)
+
+        ### Author
+        \(author.isEmpty ? "Anonymous" : author)
+
+        ### Tags
+        \(tags.joined(separator: ", "))
+
+        ### Description
+        \(description.isEmpty ? "Shared from DriftWall Design Studio" : description)
+
+        ### GIF File or Direct URL
+        \(gifURLOrPlaceholder)
+        """
+        components.queryItems = [
+            URLQueryItem(name: "labels", value: "community-wallpaper"),
+            URLQueryItem(name: "title", value: "[Community] \(title)"),
+            URLQueryItem(name: "body", value: body)
+        ]
+        return components.url
+    }
+
+    /// Direct upload to JoshTheD/driftwall (or custom fork) via GitHub Contents API using a user-provided PAT.
+    func publishDirectlyToGitHub(
+        gifFileURL: URL,
+        title: String,
+        author: String,
+        description: String,
+        tags: [String],
+        repo: String = "JoshTheD/driftwall",
+        token: String
+    ) async throws -> CommunityWallpaper {
+        let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedToken.isEmpty else {
+            throw NSError(domain: "DriftWallCommunity", code: 401,
+                          userInfo: [NSLocalizedDescriptionKey: "Enter a GitHub token with repo scope."])
+        }
+        let gifData = try Data(contentsOf: gifFileURL)
+        let slug = Self.slugify(title) + "-" + String(UUID().uuidString.prefix(6)).lowercased()
+        let repoGifPath = "community/gifs/\(slug).gif"
+        let meta = GIFDecoder.shared.metadata(for: gifFileURL)
+
+        // 1. Upload GIF file to community/gifs/
+        try await githubPutFile(
+            repo: repo,
+            path: repoGifPath,
+            contentBase64: gifData.base64EncodedString(),
+            message: "Add community wallpaper GIF: \(title)",
+            token: trimmedToken,
+            existingSHA: nil
+        )
+
+        // 2. Fetch existing community/catalog.json + SHA
+        let catalogPath = "community/catalog.json"
+        let (existingCatalog, sha) = try await githubGetCatalog(repo: repo, path: catalogPath, token: trimmedToken)
+
+        let rawURL = "https://raw.githubusercontent.com/\(repo)/main/\(repoGifPath)"
+        let iso = ISO8601DateFormatter().string(from: Date())
+        let entry = CommunityWallpaper(
+            id: slug,
+            title: title,
+            author: author.isEmpty ? "Community" : author,
+            description: description.isEmpty ? nil : description,
+            kind: .gif,
+            url: rawURL,
+            thumbnailURL: nil,
+            tags: tags,
+            width: meta?.width,
+            height: meta?.height,
+            frameCount: meta?.frameCount,
+            dateAdded: iso
+        )
+
+        var updated = existingCatalog
+        updated.updatedAt = iso
+        updated.items.insert(entry, at: 0)
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let catalogData = try encoder.encode(updated)
+
+        try await githubPutFile(
+            repo: repo,
+            path: catalogPath,
+            contentBase64: catalogData.base64EncodedString(),
+            message: "Update community catalog: add \(title)",
+            token: trimmedToken,
+            existingSHA: sha
+        )
+
+        self.items = updated.items
+        self.lastSynced = Date()
+        try? catalogData.write(to: self.cacheFileURL, options: .atomic)
+        store.showToast("Published \"\(title)\" to Community!")
+        return entry
+    }
+
+    private func githubGetCatalog(repo: String, path: String, token: String) async throws -> (CommunityCatalog, String?) {
+        let url = URL(string: "https://api.github.com/repos/\(repo)/contents/\(path)")!
+        var req = URLRequest(url: url, timeoutInterval: 20)
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        if let http = resp as? HTTPURLResponse, http.statusCode == 404 {
+            return (CommunityCatalog(version: 1, updatedAt: nil, items: []), nil)
+        }
+        guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let contentB64 = json["content"] as? String else {
+            throw NSError(domain: "DriftWallCommunity", code: 500,
+                          userInfo: [NSLocalizedDescriptionKey: "Failed to load existing community catalog."])
+        }
+        let cleaned = contentB64.replacingOccurrences(of: "\n", with: "")
+        let decoded = Data(base64Encoded: cleaned) ?? Data()
+        let catalog = (try? JSONDecoder().decode(CommunityCatalog.self, from: decoded))
+            ?? CommunityCatalog(version: 1, updatedAt: nil, items: [])
+        return (catalog, json["sha"] as? String)
+    }
+
+    private func githubPutFile(repo: String, path: String, contentBase64: String, message: String, token: String, existingSHA: String?) async throws {
+        let url = URL(string: "https://api.github.com/repos/\(repo)/contents/\(path)")!
+        var req = URLRequest(url: url, timeoutInterval: 60)
+        req.httpMethod = "PUT"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        var body: [String: Any] = [
+            "message": message,
+            "content": contentBase64,
+            "branch": "main"
+        ]
+        if let sha = existingSHA {
+            body["sha"] = sha
+        }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
+            throw NSError(domain: "DriftWallCommunity", code: code,
+                          userInfo: [NSLocalizedDescriptionKey: "GitHub upload failed (HTTP \(code)). Check token permissions."])
+        }
+    }
+
+    private static func slugify(_ input: String) -> String {
+        let lower = input.lowercased()
+        let allowed = lower.map { c -> Character in
+            if c.isLetter || c.isNumber { return c }
+            return "-"
+        }
+        let collapsed = String(allowed).replacingOccurrences(of: "-+", with: "-", options: .regularExpression)
+        let trimmed = collapsed.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        return trimmed.isEmpty ? "wallpaper" : String(trimmed.prefix(36))
+    }
+}

@@ -342,6 +342,95 @@ private func runEngineTests() {
     check("isEffectivelyPaused is true when wallpaper disabled", engine.isEffectivelyPaused)
 }
 
+@MainActor
+private func runNewFeatureTests() {
+    print("\n[6] Auto-Updater, GIF Design Studio & Community Tests")
+
+    // Semver update comparison
+    check("Semver detects newer patch (1.0.2 > 1.0.1)", UpdateManager.isVersion("1.0.2", newerThan: "1.0.1"))
+    check("Semver detects newer minor (v1.1.0 > 1.0.9)", UpdateManager.isVersion("v1.1.0", newerThan: "1.0.9"))
+    check("Semver rejects same version (1.0.1 == 1.0.1)", !UpdateManager.isVersion("1.0.1", newerThan: "1.0.1"))
+    check("Semver rejects older version (1.0.0 < 1.0.1)", !UpdateManager.isVersion("1.0.0", newerThan: "1.0.1"))
+
+    // GitHub release JSON parser
+    let mockRelease = """
+    {
+      "tag_name": "v1.2.0",
+      "name": "DriftWall v1.2.0",
+      "body": "Studio + Community + Updates",
+      "html_url": "https://github.com/JoshTheD/driftwall/releases/tag/v1.2.0",
+      "published_at": "2026-12-30T21:00:00Z",
+      "assets": [
+        {
+          "name": "DriftWall-v1.2.0-macOS-arm64.zip",
+          "browser_download_url": "https://example.com/DriftWall-v1.2.0-macOS-arm64.zip",
+          "size": 4400000
+        }
+      ]
+    }
+    """.data(using: .utf8)!
+    let parsed = UpdateManager.parseReleaseJSON(mockRelease)
+    check("UpdateManager parses GitHub release JSON & zip asset",
+          parsed != nil && parsed!.version == "1.2.0" && parsed!.assetName == "DriftWall-v1.2.0-macOS-arm64.zip")
+
+    // Community catalog JSON decoding
+    let catalogURL = projectRootURL.appendingPathComponent("community/catalog.json")
+    let catalogData = try? Data(contentsOf: catalogURL)
+    let catalog = catalogData.flatMap { try? JSONDecoder().decode(CommunityCatalog.self, from: $0) }
+    check("community/catalog.json decodes starter entries",
+          catalog != nil && catalog!.items.count >= 2,
+          "count=\(catalog?.items.count ?? -1)")
+
+    let tempBase = makeTempDir("Community")
+    defer { try? FileManager.default.removeItem(at: tempBase) }
+    let commStore = WallpaperStore(baseDirectoryURL: tempBase, seedPresets: false)
+    let commSvc = CommunityService(store: commStore)
+    let issueURL = commSvc.buildGitHubIssueURL(
+        title: "Test Loop",
+        author: "@josh",
+        description: "Created in studio",
+        tags: ["neon", "loop"],
+        gifURLOrPlaceholder: "drag here"
+    )
+    check("CommunityService builds pre-filled GitHub issue URL",
+          issueURL != nil && issueURL!.absoluteString.contains("community-wallpaper"))
+
+    // GIF Design Studio frame render + real animated GIF export
+    let tempImgURL = tempBase.appendingPathComponent("source.png")
+    let tempOutGIF = tempBase.appendingPathComponent("studio_out.gif")
+    let cs = CGColorSpaceCreateDeviceRGB()
+    if let ctx = CGContext(data: nil, width: 320, height: 200, bitsPerComponent: 8, bytesPerRow: 320 * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+        ctx.setFillColor(CGColor(red: 0.1, green: 0.45, blue: 0.85, alpha: 1.0))
+        ctx.fill(CGRect(x: 0, y: 0, width: 320, height: 200))
+        if let cg = ctx.makeImage(),
+           let dest = CGImageDestinationCreateWithURL(tempImgURL as CFURL, "public.png" as CFString, 1, nil) {
+            CGImageDestinationAddImage(dest, cg, nil)
+            CGImageDestinationFinalize(dest)
+
+            var studioCfg = GIFStudioConfig()
+            studioCfg.effect = .particles
+            studioCfg.fps = 10
+            studioCfg.durationSeconds = 2.0
+            studioCfg.resolution = .compact
+
+            let frame = GIFCreatorService.renderFrame(images: [cg], progress: 0.5, width: 320, height: 200, config: studioCfg)
+            check("GIFCreatorService renders effect frame", frame != nil && frame!.width == 320)
+
+            var exportedCount = 0
+            var done = false
+            Task { @MainActor in
+                exportedCount = (try? await GIFCreatorService.exportGIF(imageURLs: [tempImgURL], config: studioCfg, outputURL: tempOutGIF, onProgress: { _ in })) ?? 0
+                done = true
+            }
+            let ok = waitOnMain(timeout: 8.0) { done }
+            let meta = GIFDecoder.shared.metadata(for: tempOutGIF)
+            check("GIFCreatorService exports valid looping GIF",
+                  ok && exportedCount == 20 && meta != nil && meta!.frameCount == 20 && meta!.width == 640,
+                  "exported=\(exportedCount) meta=\(String(describing: meta))")
+        }
+    }
+}
+
 @main
 struct DriftWallTestRunner {
     @MainActor
@@ -358,6 +447,7 @@ struct DriftWallTestRunner {
         runStoreTests()
         runRendererTests()
         runEngineTests()
+        runNewFeatureTests()
 
         print("\n──────────────────────────────────────────────")
         print("  Result: \(passedCount) passed, \(failedCount) failed")

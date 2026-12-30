@@ -19,6 +19,7 @@ let package = Package(
                 .linkedFramework("WebKit"),
                 .linkedFramework("ImageIO"),
                 .linkedFramework("CoreGraphics"),
+                .linkedFramework("CoreImage"),
                 .linkedFramework("QuartzCore"),
                 .linkedFramework("IOKit")
             ]

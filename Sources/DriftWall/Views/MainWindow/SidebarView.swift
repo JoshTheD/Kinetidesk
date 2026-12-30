@@ -3,6 +3,9 @@ import SwiftUI
 struct SidebarView: View {
     @ObservedObject var store: WallpaperStore
     @ObservedObject var engine: WallpaperEngine
+    @ObservedObject var community: CommunityService
+    @ObservedObject var updateManager: UpdateManager
+    @Binding var section: AppSection
     @Binding var filter: LibraryFilter
     @Binding var selectedDisplayKey: String
     @Binding var showingSettings: Bool
@@ -40,63 +43,105 @@ struct SidebarView: View {
                         Text(statusLabel)
                             .font(.system(size: 10, weight: .medium))
                             .foregroundColor(DWTheme.textSecondary)
+                            .lineLimit(1)
                     }
                 }
                 Spacer()
             }
             .padding(.horizontal, 14)
             .padding(.top, 16)
-            .padding(.bottom, 14)
+            .padding(.bottom, 12)
+
+            // Update Available Pill
+            if let update = updateManager.availableUpdate {
+                Button {
+                    updateManager.showingUpdateSheet = true
+                } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(Color(hex: "#041019"))
+                        Text("Update v\(update.version)")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(Color(hex: "#041019"))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(Color(hex: "#041019").opacity(0.75))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(DWTheme.accentGradient)
+                    )
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
+            }
 
             Divider().background(DWTheme.border)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    // Library Filters
+                VStack(alignment: .leading, spacing: 16) {
+                    // Main Workspace Navigation
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("LIBRARY")
+                        Text("WORKSPACE")
                             .font(.system(size: 10, weight: .bold))
                             .tracking(0.9)
                             .foregroundColor(DWTheme.textMuted)
                             .padding(.horizontal, 10)
                             .padding(.bottom, 2)
 
-                        ForEach(LibraryFilter.allCases) { f in
-                            let selected = (filter == f)
-                            Button {
-                                filter = f
-                            } label: {
-                                HStack(spacing: 9) {
-                                    Image(systemName: f.icon)
-                                        .font(.system(size: 12.5, weight: .medium))
-                                        .foregroundColor(selected ? DWTheme.accent : DWTheme.textSecondary)
-                                        .frame(width: 18)
-                                    Text(f.title)
-                                        .font(.system(size: 12.5, weight: selected ? .semibold : .medium))
-                                        .foregroundColor(selected ? .white : DWTheme.textSecondary)
-                                    Spacer()
-                                    Text("\(count(for: f))")
-                                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                                        .foregroundColor(selected ? DWTheme.accent : DWTheme.textMuted)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 1.5)
-                                        .background(
-                                            Capsule()
-                                                .fill(selected ? DWTheme.accent.opacity(0.16) : Color.white.opacity(0.05))
-                                        )
-                                }
+                        sectionRow(.library, title: "Library", icon: "square.grid.2x2.fill", badge: "\(store.items.count)")
+                        sectionRow(.studio, title: "Design Studio", icon: "wand.and.rays", badge: "GIF")
+                        sectionRow(.community, title: "Community", icon: "person.3.fill", badge: community.items.isEmpty ? nil : "\(community.items.count)")
+                    }
+
+                    // Library Filters (shown cleanly in sidebar)
+                    if section == .library {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("FILTERS")
+                                .font(.system(size: 10, weight: .bold))
+                                .tracking(0.9)
+                                .foregroundColor(DWTheme.textMuted)
                                 .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(selected ? DWTheme.accent.opacity(0.14) : Color.clear)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .stroke(selected ? DWTheme.accent.opacity(0.32) : Color.clear, lineWidth: 0.8)
-                                )
+                                .padding(.bottom, 2)
+
+                            ForEach(LibraryFilter.allCases) { f in
+                                let selected = (filter == f)
+                                Button {
+                                    filter = f
+                                } label: {
+                                    HStack(spacing: 9) {
+                                        Image(systemName: f.icon)
+                                            .font(.system(size: 12, weight: .medium))
+                                            .foregroundColor(selected ? DWTheme.accent : DWTheme.textSecondary)
+                                            .frame(width: 18)
+                                        Text(f.title)
+                                            .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                                            .foregroundColor(selected ? .white : DWTheme.textSecondary)
+                                        Spacer()
+                                        Text("\(count(for: f))")
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                            .foregroundColor(selected ? DWTheme.accent : DWTheme.textMuted)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 1.5)
+                                            .background(
+                                                Capsule()
+                                                    .fill(selected ? DWTheme.accent.opacity(0.16) : Color.white.opacity(0.05))
+                                            )
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(selected ? DWTheme.accent.opacity(0.12) : Color.clear)
+                                    )
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
 
@@ -247,10 +292,47 @@ struct SidebarView: View {
         .background(DWTheme.bgPanel)
     }
 
+    private func sectionRow(_ target: AppSection, title: String, icon: String, badge: String?) -> some View {
+        let selected = section == target
+        return Button {
+            section = target
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(selected ? DWTheme.accent : DWTheme.textSecondary)
+                    .frame(width: 18)
+                Text(title)
+                    .font(.system(size: 12.5, weight: selected ? .bold : .medium))
+                    .foregroundColor(selected ? .white : DWTheme.textPrimary.opacity(0.84))
+                Spacer()
+                if let badge = badge {
+                    Text(badge)
+                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                        .foregroundColor(selected ? DWTheme.accent : DWTheme.textMuted)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(selected ? DWTheme.accent.opacity(0.18) : Color.white.opacity(0.06)))
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7.5)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? DWTheme.accent.opacity(0.16) : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(selected ? DWTheme.accent.opacity(0.38) : Color.clear, lineWidth: 0.8)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     private var statusLabel: String {
         if !store.settings.isWallpaperEnabled { return "Disabled" }
         if store.settings.globalPaused { return "Paused" }
-        if let reason = engine.autoPausedReason { return "Auto-paused: \(reason)" }
+        if let reason = engine.autoPausedReason { return "Paused: \(reason)" }
         return "Live on Desktop"
     }
 

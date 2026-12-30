@@ -4,6 +4,7 @@ import AppKit
 struct MenuBarView: View {
     @ObservedObject var store: WallpaperStore
     @ObservedObject var engine: WallpaperEngine
+    @ObservedObject var updateManager: UpdateManager
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -26,6 +27,17 @@ struct MenuBarView: View {
             }
 
             Divider()
+
+            if let update = updateManager.availableUpdate {
+                Button {
+                    updateManager.showingUpdateSheet = true
+                    openWindow(id: "main-studio")
+                    NSApp.activate(ignoringOtherApps: true)
+                } label: {
+                    Label("Update Available (v\(update.version))…", systemImage: "arrow.down.circle.fill")
+                }
+                Divider()
+            }
 
             Button {
                 engine.toggleWallpaperEnabled()
@@ -81,6 +93,14 @@ struct MenuBarView: View {
                 NSApp.activate(ignoringOtherApps: true)
             } label: {
                 Label("Open DriftWall Studio", systemImage: "macwindow")
+            }
+
+            Button {
+                updateManager.checkForUpdates(userInitiated: true)
+                openWindow(id: "main-studio")
+                NSApp.activate(ignoringOtherApps: true)
+            } label: {
+                Label("Check for Updates…", systemImage: "arrow.triangle.2.circlepath")
             }
 
             Button(role: .destructive) {

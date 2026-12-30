@@ -37,6 +37,7 @@ done < <(find "$PROJECT_DIR/Sources/DriftWall" -name '*.swift' -print0 | sort -z
     -framework WebKit \
     -framework ImageIO \
     -framework CoreGraphics \
+    -framework CoreImage \
     -framework QuartzCore \
     -framework IOKit \
     -framework UniformTypeIdentifiers \

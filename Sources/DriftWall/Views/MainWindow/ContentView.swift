@@ -5,7 +5,10 @@ import AppKit
 struct ContentView: View {
     @ObservedObject var store: WallpaperStore
     @ObservedObject var engine: WallpaperEngine
+    @ObservedObject var community: CommunityService
+    @ObservedObject var updateManager: UpdateManager
 
+    @State private var section: AppSection = .library
     @State private var filter: LibraryFilter = .all
     @State private var sortOrder: SortOrder = .newest
     @State private var searchText: String = ""
@@ -15,6 +18,8 @@ struct ContentView: View {
     @State private var showingAddWebsite: Bool = false
     @State private var showingAddGIFURL: Bool = false
     @State private var showingSettings: Bool = false
+    @State private var showingPublishSheet: Bool = false
+    @State private var publishTargetItem: WallpaperItem?
     @State private var isDropTargeted: Bool = false
 
     private var filteredItems: [WallpaperItem] {
@@ -62,6 +67,9 @@ struct ContentView: View {
                 SidebarView(
                     store: store,
                     engine: engine,
+                    community: community,
+                    updateManager: updateManager,
+                    section: $section,
                     filter: $filter,
                     selectedDisplayKey: $selectedDisplayKey,
                     showingSettings: $showingSettings
@@ -70,37 +78,70 @@ struct ContentView: View {
 
                 Divider().background(DWTheme.border)
 
-                GalleryView(
-                    store: store,
-                    engine: engine,
-                    items: filteredItems,
-                    selectedDisplayKey: selectedDisplayKey,
-                    selectedID: $selectedID,
-                    searchText: $searchText,
-                    sortOrder: $sortOrder,
-                    showingInspector: $showingInspector,
-                    onImportGIF: pickAndImportGIF,
-                    onImportHTML: pickAndImportHTML,
-                    onAddWebsite: { showingAddWebsite = true },
-                    onAddGIFURL: { showingAddGIFURL = true }
-                )
-                .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
-
-                if showingInspector {
-                    Divider().background(DWTheme.border)
-
-                    InspectorView(
+                switch section {
+                case .library:
+                    GalleryView(
                         store: store,
                         engine: engine,
+                        items: filteredItems,
                         selectedDisplayKey: selectedDisplayKey,
-                        selectedID: $selectedID
+                        selectedID: $selectedID,
+                        searchText: $searchText,
+                        sortOrder: $sortOrder,
+                        showingInspector: $showingInspector,
+                        onImportGIF: pickAndImportGIF,
+                        onImportHTML: pickAndImportHTML,
+                        onAddWebsite: { showingAddWebsite = true },
+                        onAddGIFURL: { showingAddGIFURL = true }
                     )
-                    .frame(width: 320)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+
+                    if showingInspector {
+                        Divider().background(DWTheme.border)
+
+                        InspectorView(
+                            store: store,
+                            engine: engine,
+                            selectedDisplayKey: selectedDisplayKey,
+                            selectedID: $selectedID
+                        )
+                        .frame(width: 320)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+
+                case .studio:
+                    DesignStudioView(
+                        store: store,
+                        engine: engine,
+                        selectedDisplayKey: selectedDisplayKey
+                    ) { createdItem, shareAfter in
+                        selectedID = createdItem.id
+                        if shareAfter {
+                            publishTargetItem = createdItem
+                            showingPublishSheet = true
+                        } else {
+                            section = .library
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                case .community:
+                    CommunityView(
+                        store: store,
+                        engine: engine,
+                        community: community,
+                        selectedDisplayKey: selectedDisplayKey,
+                        onOpenStudio: { section = .studio },
+                        onShareItem: {
+                            publishTargetItem = store.item(for: selectedID)
+                            showingPublishSheet = true
+                        }
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
 
-            if isDropTargeted {
+            if isDropTargeted && section == .library {
                 DropOverlayView()
                     .transition(.opacity)
             }
@@ -143,7 +184,8 @@ struct ContentView: View {
             }
         }
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
-            handleDrop(providers: providers)
+            guard section == .library else { return false }
+            return handleDrop(providers: providers)
         }
         .sheet(isPresented: $showingAddWebsite) {
             AddWebsiteSheet(store: store, engine: engine, selectedDisplayKey: selectedDisplayKey) { added in
@@ -158,7 +200,13 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $showingSettings) {
-            SettingsSheet(store: store, engine: engine)
+            SettingsSheet(store: store, engine: engine, updateManager: updateManager, community: community)
+        }
+        .sheet(isPresented: $updateManager.showingUpdateSheet) {
+            UpdateSheet(updateManager: updateManager)
+        }
+        .sheet(isPresented: $showingPublishSheet) {
+            PublishCommunitySheet(store: store, community: community, initialItem: publishTargetItem)
         }
     }
 
