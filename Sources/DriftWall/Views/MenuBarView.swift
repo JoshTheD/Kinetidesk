@@ -1,0 +1,95 @@
+import SwiftUI
+import AppKit
+
+struct MenuBarView: View {
+    @ObservedObject var store: WallpaperStore
+    @ObservedObject var engine: WallpaperEngine
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let active = engine.activeWallpaper(for: AppSettings.allDisplaysKey) {
+                HStack(spacing: 8) {
+                    Image(systemName: active.kind.systemImage)
+                        .foregroundColor(DWTheme.accent)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(active.title)
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text(engine.isEffectivelyPaused ? "Paused" : "Active • \(active.kind.label)")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 6)
+                .padding(.top, 2)
+            }
+
+            Divider()
+
+            Button {
+                engine.toggleWallpaperEnabled()
+            } label: {
+                Label(
+                    store.settings.isWallpaperEnabled ? "Disable Wallpaper" : "Enable Wallpaper",
+                    systemImage: store.settings.isWallpaperEnabled ? "eye.slash" : "eye"
+                )
+            }
+
+            Button {
+                engine.toggleGlobalPause()
+            } label: {
+                Label(
+                    store.settings.globalPaused ? "Resume Animation" : "Pause Animation",
+                    systemImage: store.settings.globalPaused ? "play.fill" : "pause.fill"
+                )
+            }
+
+            Button {
+                engine.toggleGlobalMute()
+            } label: {
+                Label(
+                    store.settings.globalMuted ? "Unmute Audio" : "Mute Audio",
+                    systemImage: store.settings.globalMuted ? "speaker.wave.2" : "speaker.slash"
+                )
+            }
+
+            Button {
+                engine.rotateNext()
+            } label: {
+                Label("Next Wallpaper", systemImage: "forward.end")
+            }
+
+            let favorites = store.items.filter { $0.isFavorite }
+            if !favorites.isEmpty {
+                Divider()
+                Menu("Favorites") {
+                    ForEach(favorites.prefix(12)) { item in
+                        Button {
+                            engine.apply(item, to: AppSettings.allDisplaysKey)
+                        } label: {
+                            Text(item.title)
+                        }
+                    }
+                }
+            }
+
+            Divider()
+
+            Button {
+                openWindow(id: "main-studio")
+                NSApp.activate(ignoringOtherApps: true)
+            } label: {
+                Label("Open DriftWall Studio", systemImage: "macwindow")
+            }
+
+            Button(role: .destructive) {
+                NSApp.terminate(nil)
+            } label: {
+                Label("Quit DriftWall", systemImage: "power")
+            }
+        }
+        .padding(6)
+        .frame(width: 240)
+    }
+}

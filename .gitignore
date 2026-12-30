@@ -1,0 +1,15 @@
+# Build artifacts
+.build/
+DriftWall.app/
+DerivedData/
+.swiftpm/
+
+# macOS
+.DS_Store
+*.swp
+*~
+
+# Xcode user state
+xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
