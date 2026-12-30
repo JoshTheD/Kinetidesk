@@ -71,6 +71,11 @@ struct UpdateSheet: View {
                                 .font(.system(size: 11.5))
                                 .foregroundColor(DWTheme.textSecondary)
                             Spacer()
+                            if updateManager.totalBytes > 0 {
+                                Text("\(ByteCountFormatter.string(fromByteCount: updateManager.downloadedBytes, countStyle: .file)) / \(ByteCountFormatter.string(fromByteCount: updateManager.totalBytes, countStyle: .file))")
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundColor(DWTheme.textSecondary)
+                            }
                             Text("\(Int(round(updateManager.downloadProgress * 100)))%")
                                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                 .foregroundColor(DWTheme.accent)
@@ -85,11 +90,17 @@ struct UpdateSheet: View {
                 }
 
                 HStack {
-                    Button("Skip Version") {
-                        updateManager.skipAvailableUpdate()
+                    if updateManager.isDownloading {
+                        Button("Cancel Download") {
+                            updateManager.cancelDownload()
+                        }
+                        .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                    } else {
+                        Button("Skip Version") {
+                            updateManager.skipAvailableUpdate()
+                        }
+                        .buttonStyle(DWSecondaryButtonStyle(compact: true))
                     }
-                    .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                    .disabled(updateManager.isDownloading)
 
                     Button("GitHub Page") {
                         NSWorkspace.shared.open(release.htmlURL)

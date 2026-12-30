@@ -6,9 +6,9 @@ A native macOS live wallpaper studio inspired by **Wallpaper Engine**. Display a
 
 1. **Download the latest release**
    - Go to the [Releases page](https://github.com/JoshTheD/driftwall/releases/latest).
-   - Under **Assets**, click **`DriftWall-v1.1.1-macOS-arm64.zip`** to download it.
+   - Under **Assets**, click **`DriftWall-v1.1.2-macOS-arm64.zip`** to download it.
 2. **Unzip the archive**
-   - Open your `Downloads` folder and double-click `DriftWall-v1.1.1-macOS-arm64.zip`.
+   - Open your `Downloads` folder and double-click `DriftWall-v1.1.2-macOS-arm64.zip`.
    - This extracts **`DriftWall.app`**.
 3. **Move to Applications**
    - Drag **`DriftWall.app`** into your **`Applications`** folder (optional, but recommended so it stays organized and easy to find in Spotlight).

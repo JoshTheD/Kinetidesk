@@ -18,6 +18,8 @@ final class UpdateManager: ObservableObject {
     @Published private(set) var isChecking = false
     @Published private(set) var isDownloading = false
     @Published private(set) var downloadProgress: Double = 0
+    @Published private(set) var downloadedBytes: Int64 = 0
+    @Published private(set) var totalBytes: Int64 = 0
     @Published private(set) var availableUpdate: GitHubReleaseInfo?
     @Published private(set) var statusMessage: String?
     @Published private(set) var errorMessage: String?
@@ -29,6 +31,7 @@ final class UpdateManager: ObservableObject {
 
     private let store: WallpaperStore
     private var periodicTimer: Timer?
+    private var activeDownloader: UpdateDownloader?
 
     init(store: WallpaperStore, autoSchedule: Bool = true) {
         self.store = store
@@ -42,7 +45,7 @@ final class UpdateManager: ObservableObject {
     }
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.1.2"
     }
 
     private func scheduleAutoChecks() {
@@ -97,7 +100,8 @@ final class UpdateManager: ObservableObject {
             statusMessage = "Checking GitHub for updates…"
         }
 
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
             defer {
                 self.isChecking = false
                 self.lastChecked = Date()
@@ -127,12 +131,9 @@ final class UpdateManager: ObservableObject {
 
                 if Self.isVersion(info.version, newerThan: currentVersion) {
                     self.availableUpdate = info
-                    let skipped = (self.store.settings.skippedUpdateVersion == info.version)
                     self.statusMessage = "Update v\(info.version) available!"
-                    if userInitiated || !skipped {
-                        if userInitiated {
-                            self.showingUpdateSheet = true
-                        }
+                    if userInitiated {
+                        self.showingUpdateSheet = true
                     }
                 } else {
                     self.availableUpdate = nil
@@ -160,7 +161,6 @@ final class UpdateManager: ObservableObject {
         let published = json["published_at"] as? String
         let assets = json["assets"] as? [[String: Any]] ?? []
 
-        // Prefer macOS arm64 zip asset
         let chosen = assets.first(where: {
             let n = ($0["name"] as? String ?? "").lowercased()
             return n.hasSuffix(".zip") && (n.contains("macos") || n.contains("arm64") || n.contains("driftwall"))
@@ -192,6 +192,15 @@ final class UpdateManager: ObservableObject {
         showingUpdateSheet = false
     }
 
+    func cancelDownload() {
+        activeDownloader?.cancel()
+        activeDownloader = nil
+        isDownloading = false
+        downloadProgress = 0
+        downloadedBytes = 0
+        statusMessage = "Download cancelled."
+    }
+
     // MARK: - Download, Verify & Self-Install
 
     func downloadAndInstall(_ release: GitHubReleaseInfo) {
@@ -200,39 +209,67 @@ final class UpdateManager: ObservableObject {
             return
         }
         guard !isDownloading else { return }
+
+        let fm = FileManager.default
+        let stagingDir = fm.temporaryDirectory.appendingPathComponent("DriftWallUpdate-\(UUID().uuidString)", isDirectory: true)
+        try? fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+        let zipDest = stagingDir.appendingPathComponent("update.zip")
+
         isDownloading = true
         downloadProgress = 0
+        downloadedBytes = 0
+        totalBytes = release.assetSizeBytes ?? 0
         errorMessage = nil
         statusMessage = "Downloading v\(release.version)…"
 
-        Task { @MainActor [weak self] in
-            guard let self = self else { return }
-            do {
-                let delegate = DownloadProgressDelegate { [weak self] pct in
-                    Task { @MainActor in
-                        self?.downloadProgress = pct
+        let downloader = UpdateDownloader(
+            url: downloadURL,
+            destinationURL: zipDest,
+            expectedBytes: release.assetSizeBytes ?? 0,
+            userAgent: "DriftWall/\(currentVersion)",
+            onProgress: { [weak self] written, expected in
+                Task { @MainActor in
+                    guard let self = self, self.isDownloading else { return }
+                    self.downloadedBytes = written
+                    if expected > 0 {
+                        self.totalBytes = expected
+                        self.downloadProgress = min(1.0, max(0.0, Double(written) / Double(expected)))
                     }
                 }
-                let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
-                let (tempZip, response) = try await session.download(from: downloadURL)
-                session.finishTasksAndInvalidate()
-
-                if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                    throw NSError(domain: "DriftWallUpdate", code: http.statusCode,
-                                  userInfo: [NSLocalizedDescriptionKey: "Download failed (HTTP \(http.statusCode))."])
+            },
+            onComplete: { [weak self] result in
+                Task { @MainActor in
+                    guard let self = self else { return }
+                    self.activeDownloader = nil
+                    switch result {
+                    case .failure(let error):
+                        try? FileManager.default.removeItem(at: stagingDir)
+                        self.isDownloading = false
+                        if (error as NSError).code != NSURLErrorCancelled {
+                            self.errorMessage = error.localizedDescription
+                            self.statusMessage = nil
+                        }
+                    case .success(let localZip):
+                        self.downloadProgress = 1.0
+                        self.statusMessage = "Extracting & verifying…"
+                        self.extractVerifyAndInstall(zipURL: localZip, stagingDir: stagingDir, version: release.version)
+                    }
                 }
+            }
+        )
+        activeDownloader = downloader
+        downloader.start()
+    }
 
-                statusMessage = "Extracting & verifying…"
-                let fm = FileManager.default
-                let stagingDir = fm.temporaryDirectory.appendingPathComponent("DriftWallUpdate-\(UUID().uuidString)", isDirectory: true)
-                try fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
+    private func extractVerifyAndInstall(zipURL: URL, stagingDir: URL, version: String) {
+        let targetAppURL = Bundle.main.bundleURL
+        let pid = ProcessInfo.processInfo.processIdentifier
 
-                let zipDest = stagingDir.appendingPathComponent("update.zip")
-                try fm.moveItem(at: tempZip, to: zipDest)
-
+        Task.detached(priority: .userInitiated) {
+            do {
                 let unzip = Process()
                 unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-                unzip.arguments = ["-x", "-k", zipDest.path, stagingDir.path]
+                unzip.arguments = ["-x", "-k", zipURL.path, stagingDir.path]
                 try unzip.run()
                 unzip.waitUntilExit()
                 guard unzip.terminationStatus == 0 else {
@@ -245,7 +282,6 @@ final class UpdateManager: ObservableObject {
                                   userInfo: [NSLocalizedDescriptionKey: "No DriftWall.app found inside release zip."])
                 }
 
-                // Verify extracted signature integrity before replacing current app
                 let verify = Process()
                 verify.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
                 verify.arguments = ["--verify", "--deep", "--strict", newAppURL.path]
@@ -256,11 +292,6 @@ final class UpdateManager: ObservableObject {
                                   userInfo: [NSLocalizedDescriptionKey: "Update signature verification failed."])
                 }
 
-                statusMessage = "Installing v\(release.version) & relaunching…"
-                let targetAppURL = Bundle.main.bundleURL
-                let pid = ProcessInfo.processInfo.processIdentifier
-
-                // Detached updater waits for exit, replaces bundle safely with rollback, clears quarantine, relaunches.
                 let script = """
                 #!/bin/sh
                 PID=\(pid)
@@ -289,25 +320,31 @@ final class UpdateManager: ObservableObject {
 
                 let scriptURL = stagingDir.appendingPathComponent("install_update.sh")
                 try script.write(to: scriptURL, atomically: true, encoding: .utf8)
-                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+                try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
 
                 let launcher = Process()
                 launcher.executableURL = URL(fileURLWithPath: "/bin/sh")
                 launcher.arguments = [scriptURL.path]
                 try launcher.run()
 
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    NSApp.terminate(nil)
+                await MainActor.run { [weak self] in
+                    self?.statusMessage = "Installing v\(version) & relaunching…"
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        NSApp.terminate(nil)
+                    }
                 }
             } catch {
-                self.errorMessage = error.localizedDescription
-                self.statusMessage = nil
-                self.isDownloading = false
+                try? FileManager.default.removeItem(at: stagingDir)
+                await MainActor.run { [weak self] in
+                    self?.errorMessage = error.localizedDescription
+                    self?.statusMessage = nil
+                    self?.isDownloading = false
+                }
             }
         }
     }
 
-    private static func findAppBundle(in dir: URL) -> URL? {
+    private nonisolated static func findAppBundle(in dir: URL) -> URL? {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else {
             return nil
@@ -323,20 +360,81 @@ final class UpdateManager: ObservableObject {
         return nil
     }
 
-    private static func shellEscape(_ path: String) -> String {
+    private nonisolated static func shellEscape(_ path: String) -> String {
         path.replacingOccurrences(of: "'", with: "'\"'\"'")
     }
 }
 
-private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate {
-    let onProgress: (Double) -> Void
+/// Robust delegate-driven URLSessionDownloadTask helper supporting GitHub 302 redirects,
+/// real byte progress reporting, immediate temp-file preservation, and clean cancellation.
+final class UpdateDownloader: NSObject, URLSessionDownloadDelegate {
+    private let url: URL
+    private let destinationURL: URL
+    private let expectedBytes: Int64
+    private let userAgent: String
+    private let onProgress: (Int64, Int64) -> Void
+    private let onComplete: (Result<URL, Error>) -> Void
 
-    init(onProgress: @escaping (Double) -> Void) {
+    private var session: URLSession?
+    private var task: URLSessionDownloadTask?
+    private var finished = false
+    private let lock = NSLock()
+
+    init(
+        url: URL,
+        destinationURL: URL,
+        expectedBytes: Int64,
+        userAgent: String,
+        onProgress: @escaping (Int64, Int64) -> Void,
+        onComplete: @escaping (Result<URL, Error>) -> Void
+    ) {
+        self.url = url
+        self.destinationURL = destinationURL
+        self.expectedBytes = expectedBytes
+        self.userAgent = userAgent
         self.onProgress = onProgress
+        self.onComplete = onComplete
     }
 
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        onProgress(1.0)
+    func start() {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 30
+        cfg.timeoutIntervalForResource = 180
+        cfg.httpAdditionalHeaders = [
+            "User-Agent": userAgent,
+            "Accept": "application/octet-stream"
+        ]
+        let session = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
+        self.session = session
+
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+
+        let task = session.downloadTask(with: request)
+        self.task = task
+        task.resume()
+    }
+
+    func cancel() {
+        task?.cancel()
+        session?.invalidateAndCancel()
+    }
+
+    private func finish(_ result: Result<URL, Error>) {
+        lock.lock()
+        guard !finished else {
+            lock.unlock()
+            return
+        }
+        finished = true
+        let s = session
+        session = nil
+        task = nil
+        lock.unlock()
+
+        s?.finishTasksAndInvalidate()
+        onComplete(result)
     }
 
     func urlSession(
@@ -346,7 +444,40 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
-        guard totalBytesExpectedToWrite > 0 else { return }
-        onProgress(min(1.0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+        let expected = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : expectedBytes
+        onProgress(totalBytesWritten, expected)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        downloadTask: URLSessionDownloadTask,
+        didFinishDownloadingTo location: URL
+    ) {
+        if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            finish(.failure(NSError(
+                domain: "DriftWallUpdate",
+                code: http.statusCode,
+                userInfo: [NSLocalizedDescriptionKey: "Download failed (HTTP \(http.statusCode))."]
+            )))
+            return
+        }
+
+        // Move immediately before URLSession deletes the temporary file!
+        do {
+            let fm = FileManager.default
+            if fm.fileExists(atPath: destinationURL.path) {
+                try fm.removeItem(at: destinationURL)
+            }
+            try fm.moveItem(at: location, to: destinationURL)
+            finish(.success(destinationURL))
+        } catch {
+            finish(.failure(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error = error {
+            finish(.failure(error))
+        }
     }
 }
