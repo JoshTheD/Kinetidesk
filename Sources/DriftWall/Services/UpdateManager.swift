@@ -267,14 +267,21 @@ final class UpdateManager: ObservableObject {
 
         Task.detached(priority: .userInitiated) {
             do {
+                let logURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+                    .appendingPathComponent("DriftWall/update.log")
+                    ?? FileManager.default.temporaryDirectory.appendingPathComponent("driftwall-update.log")
+
                 let unzip = Process()
+                let unzipErr = Pipe()
                 unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
                 unzip.arguments = ["-x", "-k", zipURL.path, stagingDir.path]
+                unzip.standardError = unzipErr
                 try unzip.run()
                 unzip.waitUntilExit()
                 guard unzip.terminationStatus == 0 else {
+                    let msg = String(data: unzipErr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
                     throw NSError(domain: "DriftWallUpdate", code: -2,
-                                  userInfo: [NSLocalizedDescriptionKey: "Failed to unzip update archive."])
+                                  userInfo: [NSLocalizedDescriptionKey: "Failed to unzip update archive. \(msg.trimmingCharacters(in: .whitespacesAndNewlines))"])
                 }
 
                 guard let newAppURL = Self.findAppBundle(in: stagingDir) else {
@@ -283,37 +290,66 @@ final class UpdateManager: ObservableObject {
                 }
 
                 let verify = Process()
+                let verifyErr = Pipe()
                 verify.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
                 verify.arguments = ["--verify", "--deep", "--strict", newAppURL.path]
+                verify.standardError = verifyErr
                 try verify.run()
                 verify.waitUntilExit()
                 guard verify.terminationStatus == 0 else {
+                    let msg = String(data: verifyErr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
                     throw NSError(domain: "DriftWallUpdate", code: -4,
-                                  userInfo: [NSLocalizedDescriptionKey: "Update signature verification failed."])
+                                  userInfo: [NSLocalizedDescriptionKey: "Update signature verification failed. \(msg.trimmingCharacters(in: .whitespacesAndNewlines))"])
                 }
 
+                // Safely handles cross-volume installs (ditto instead of mv), bounded PID wait,
+                // rollback backup, quarantine clearing, detailed logging, and forced relaunch.
                 let script = """
                 #!/bin/sh
+                LOG='\(Self.shellEscape(logURL.path))'
+                exec >>"$LOG" 2>&1
+                echo "=== DriftWall update to v\(version) at $(date) ==="
+
                 PID=\(pid)
                 SRC='\(Self.shellEscape(newAppURL.path))'
                 DST='\(Self.shellEscape(targetAppURL.path))'
                 BAK="${DST}.bak"
                 STAGE='\(Self.shellEscape(stagingDir.path))'
 
+                WAIT_COUNT=0
                 while kill -0 "$PID" 2>/dev/null; do
                     sleep 0.2
+                    WAIT_COUNT=$((WAIT_COUNT + 1))
+                    if [ "$WAIT_COUNT" -eq 15 ]; then
+                        echo "Sending SIGTERM to old PID $PID"
+                        kill -TERM "$PID" 2>/dev/null || true
+                    fi
+                    if [ "$WAIT_COUNT" -ge 35 ]; then
+                        echo "Sending SIGKILL to old PID $PID"
+                        kill -KILL "$PID" 2>/dev/null || true
+                        sleep 0.4
+                        break
+                    fi
                 done
 
                 rm -rf "$BAK"
                 if [ -d "$DST" ]; then
-                    mv "$DST" "$BAK" || exit 1
+                    if ! mv "$DST" "$BAK"; then
+                        echo "ERROR: could not move $DST to $BAK"
+                        exit 1
+                    fi
                 fi
-                if mv "$SRC" "$DST"; then
+
+                if /usr/bin/ditto "$SRC" "$DST"; then
                     rm -rf "$BAK"
-                    xattr -cr "$DST" 2>/dev/null || true
-                    open "$DST"
+                    /usr/bin/xattr -cr "$DST" 2>/dev/null || true
+                    echo "Install succeeded, launching $DST"
+                    /usr/bin/open -n "$DST"
                 else
+                    echo "ERROR: ditto failed, rolling back"
+                    rm -rf "$DST"
                     [ -d "$BAK" ] && mv "$BAK" "$DST"
+                    /usr/bin/open -n "$DST"
                 fi
                 rm -rf "$STAGE"
                 """
@@ -322,15 +358,31 @@ final class UpdateManager: ObservableObject {
                 try script.write(to: scriptURL, atomically: true, encoding: .utf8)
                 try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
 
+                // Fully detach child updater from DriftWall's stdio/process lifecycle so exit never kills it.
                 let launcher = Process()
                 launcher.executableURL = URL(fileURLWithPath: "/bin/sh")
-                launcher.arguments = [scriptURL.path]
+                launcher.arguments = ["-c", "/usr/bin/nohup /bin/sh \"\(scriptURL.path)\" </dev/null >/dev/null 2>&1 &"]
+                launcher.standardInput = FileHandle.nullDevice
+                launcher.standardOutput = FileHandle.nullDevice
+                launcher.standardError = FileHandle.nullDevice
                 try launcher.run()
+                launcher.waitUntilExit()
 
                 await MainActor.run { [weak self] in
                     self?.statusMessage = "Installing v\(version) & relaunching…"
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    // Close the modal UpdateSheet and any attached sheets first so macOS never blocks terminate().
+                    self?.showingUpdateSheet = false
+                    for window in NSApp.windows {
+                        if let sheet = window.attachedSheet {
+                            window.endSheet(sheet)
+                        }
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                         NSApp.terminate(nil)
+                    }
+                    // Safety exit in case AppKit defers termination while another window/modal is closing.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                        exit(0)
                     }
                 }
             } catch {
