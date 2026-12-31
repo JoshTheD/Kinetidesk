@@ -32,6 +32,7 @@ final class WallpaperStore: ObservableObject {
 
         try? fileManager.createDirectory(at: mediaDirectoryURL, withIntermediateDirectories: true)
         load()
+        DWTheme.current = settings.themeID.palette
         if seedPresets {
             seedBuiltInPresetsIfNeeded()
         }
@@ -103,6 +104,7 @@ final class WallpaperStore: ObservableObject {
     }
 
     func saveSettings() {
+        DWTheme.current = settings.themeID.palette
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? encoder.encode(settings) {

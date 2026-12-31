@@ -31,7 +31,7 @@ struct SidebarView: View {
                         .shadow(color: DWTheme.accent.opacity(0.32), radius: 8, y: 2)
                     Image(systemName: "waveform.path.ecg.rectangle")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(Color(hex: "#041019"))
+                        .foregroundColor(DWTheme.accentInk)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -76,10 +76,10 @@ struct SidebarView: View {
                     HStack(spacing: 7) {
                         Image(systemName: "arrow.down.circle.fill")
                             .font(.system(size: 12))
-                            .foregroundColor(Color(hex: "#041019"))
+                            .foregroundColor(DWTheme.accentInk)
                         Text("Update v\(update.version)")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(Color(hex: "#041019"))
+                            .foregroundColor(DWTheme.accentInk)
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.system(size: 9.5, weight: .bold))
@@ -137,7 +137,7 @@ struct SidebarView: View {
                                             .frame(width: 18)
                                         Text(f.title)
                                             .font(.system(size: 12, weight: selected ? .semibold : .medium))
-                                            .foregroundColor(selected ? .white : DWTheme.textSecondary)
+                                            .foregroundColor(selected ? DWTheme.textPrimary : DWTheme.textSecondary)
                                         Spacer()
                                         Text("\(count(for: f))")
                                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -320,7 +320,7 @@ struct SidebarView: View {
                     .frame(width: 18)
                 Text(title)
                     .font(.system(size: 12.5, weight: selected ? .bold : .medium))
-                    .foregroundColor(selected ? .white : DWTheme.textPrimary.opacity(0.84))
+                    .foregroundColor(selected ? DWTheme.textPrimary : DWTheme.textPrimary.opacity(0.84))
                 Spacer()
                 if let badge = badge {
                     Text(badge)
@@ -372,7 +372,7 @@ struct SidebarView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                        .foregroundColor(isSelected ? .white : DWTheme.textPrimary.opacity(0.85))
+                        .foregroundColor(isSelected ? DWTheme.textPrimary : DWTheme.textPrimary.opacity(0.85))
                         .lineLimit(1)
                     Text(active?.title ?? subtitle)
                         .font(.system(size: 10))

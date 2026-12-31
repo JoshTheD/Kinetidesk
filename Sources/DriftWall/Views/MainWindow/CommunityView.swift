@@ -39,7 +39,7 @@ struct CommunityView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Community Hub")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                     Text(syncSubtitle)
                         .font(.system(size: 10.5))
                         .foregroundColor(DWTheme.textSecondary)

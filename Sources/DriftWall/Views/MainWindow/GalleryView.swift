@@ -232,7 +232,7 @@ struct GalleryView: View {
                 }
                 Text(item.title)
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundColor(DWTheme.textPrimary)
                     .lineLimit(1)
                 Text(item.subtitleText)
                     .font(.system(size: 11.5))
@@ -273,13 +273,7 @@ struct GalleryView: View {
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(hex: "#131C2D"), Color(hex: "#101624")],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .fill(DWTheme.bgCard)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)

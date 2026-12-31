@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.2.2' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.2.3' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -45,8 +45,9 @@ function renderAll() {
   const active = activeWallpaper();
   if (!selectedId && active) selectedId = active.id;
 
-  // Status
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.2.2'}`;
+  // Theme & Status
+  document.documentElement.setAttribute('data-theme', s.themeID || 'obsidian');
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.2.3'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   $('btn-pause').textContent = s.globalPaused ? '▶' : '⏸';
@@ -671,6 +672,20 @@ function bindUI() {
 
   $('btn-settings').onclick = () => showModal(`
     <h3>KinetiDesk Settings (v${state.version})</h3>
+    <label class="field">Theme
+      <select id="s-theme">
+        <option value="obsidian" ${(state.settings.themeID || 'obsidian') === 'obsidian' ? 'selected' : ''}>KinetiDesk Obsidian</option>
+        <option value="catppuccinMocha" ${state.settings.themeID === 'catppuccinMocha' ? 'selected' : ''}>Catppuccin Mocha</option>
+        <option value="catppuccinMacchiato" ${state.settings.themeID === 'catppuccinMacchiato' ? 'selected' : ''}>Catppuccin Macchiato</option>
+        <option value="catppuccinFrappe" ${state.settings.themeID === 'catppuccinFrappe' ? 'selected' : ''}>Catppuccin Frappé</option>
+        <option value="catppuccinLatte" ${state.settings.themeID === 'catppuccinLatte' ? 'selected' : ''}>Catppuccin Latte (Light)</option>
+        <option value="gruvboxDark" ${state.settings.themeID === 'gruvboxDark' ? 'selected' : ''}>Gruvbox Dark</option>
+        <option value="nord" ${state.settings.themeID === 'nord' ? 'selected' : ''}>Nord</option>
+        <option value="tokyoNight" ${state.settings.themeID === 'tokyoNight' ? 'selected' : ''}>Tokyo Night</option>
+        <option value="dracula" ${state.settings.themeID === 'dracula' ? 'selected' : ''}>Dracula</option>
+        <option value="rosePine" ${state.settings.themeID === 'rosePine' ? 'selected' : ''}>Rosé Pine</option>
+      </select>
+    </label>
     <label class="field">Performance Mode
       <select id="s-perf">
         <option value="eco" ${state.settings.performanceProfile === 'eco' ? 'selected' : ''}>Eco (15 FPS)</option>
@@ -694,8 +709,12 @@ function bindUI() {
       const r = await window.driftwall.checkUpdates(true);
       showToast(r.available ? `Update v${r.info.version} available!` : (r.ok ? 'Up to date!' : r.error));
     };
+    $('s-theme').onchange = () => {
+      document.documentElement.setAttribute('data-theme', $('s-theme').value);
+    };
     $('s-save').onclick = () => {
       window.driftwall.saveSettings({
+        themeID: $('s-theme').value,
         performanceProfile: $('s-perf').value,
         keepRunningInTray: $('s-tray').checked,
         pauseOnBattery: $('s-bat').checked,

@@ -95,6 +95,7 @@ function defaultSettings() {
     autoCheckUpdates: true,
     communityCatalogURL: DEFAULT_COMMUNITY_URL,
     authorName: '',
+    themeID: 'obsidian',
     activeWallpaperByDisplay: {},
     lastSelectedDisplayKey: ALL_DISPLAYS_KEY
   };

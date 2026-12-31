@@ -177,7 +177,8 @@ struct ContentView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(store.settings.themeID.palette.isLight ? .light : .dark)
+        .id(store.settings.themeID)
         .animation(.easeOut(duration: 0.18), value: store.statusBanner)
         .animation(.easeOut(duration: 0.15), value: isDropTargeted)
         .onAppear {

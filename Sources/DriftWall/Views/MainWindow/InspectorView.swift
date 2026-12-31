@@ -128,7 +128,7 @@ struct InspectorView: View {
                     TextField("Wallpaper name", text: $draftTitle)
                         .textFieldStyle(.plain)
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                         .onSubmit {
                             var copy = item
                             let cleaned = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -220,7 +220,7 @@ struct InspectorView: View {
                         } label: {
                             Text(tab.label)
                                 .font(.system(size: 11.5, weight: isSel ? .semibold : .medium))
-                                .foregroundColor(isSel ? .white : DWTheme.textSecondary)
+                                .foregroundColor(isSel ? DWTheme.textPrimary : DWTheme.textSecondary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 6)
                                 .background(

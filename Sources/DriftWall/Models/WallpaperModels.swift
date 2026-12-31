@@ -294,6 +294,7 @@ struct AppSettings: Codable, Equatable {
     var skippedUpdateVersion: String? = nil
     var communityCatalogURL: String = "https://raw.githubusercontent.com/JoshTheD/Kinetidesk/main/community/catalog.json"
     var authorName: String = ""
+    var themeID: AppThemeID = .obsidian
     var activeWallpaperByDisplay: [String: UUID] = [:]
     var lastSelectedDisplayKey: String = "ALL"
 
@@ -325,6 +326,7 @@ struct AppSettings: Codable, Equatable {
             communityCatalogURL = communityCatalogURL.replacingOccurrences(of: "JoshTheD/driftwall/", with: "JoshTheD/Kinetidesk/")
         }
         authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? ""
+        themeID = try c.decodeIfPresent(AppThemeID.self, forKey: .themeID) ?? .obsidian
         activeWallpaperByDisplay = try c.decodeIfPresent([String: UUID].self, forKey: .activeWallpaperByDisplay) ?? [:]
         lastSelectedDisplayKey = try c.decodeIfPresent(String.self, forKey: .lastSelectedDisplayKey) ?? "ALL"
     }

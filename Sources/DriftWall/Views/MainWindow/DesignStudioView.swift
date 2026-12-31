@@ -35,7 +35,7 @@ struct DesignStudioView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("GIF Design Studio")
                             .font(.system(size: 19, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(DWTheme.textPrimary)
                         Text("Turn any image (or image sequence) into a smooth looping wallpaper GIF.")
                             .font(.system(size: 12))
                             .foregroundColor(DWTheme.textSecondary)

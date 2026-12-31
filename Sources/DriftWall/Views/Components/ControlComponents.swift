@@ -1,25 +1,24 @@
 import SwiftUI
 
 enum DWTheme {
-    static let bgCanvas = Color(hex: "#0B0E14")
-    static let bgPanel = Color(hex: "#111620")
-    static let bgCard = Color(hex: "#151B27")
-    static let bgElevated = Color(hex: "#1A2231")
-    static let border = Color.white.opacity(0.08)
-    static let borderStrong = Color.white.opacity(0.16)
-    static let accent = Color(hex: "#00D4FF")
-    static let accentSecondary = Color(hex: "#7C5CFF")
-    static let accentGradient = LinearGradient(
-        colors: [Color(hex: "#00D4FF"), Color(hex: "#6D5DFF")],
-        startPoint: .leading,
-        endPoint: .trailing
-    )
-    static let success = Color(hex: "#28E09B")
-    static let warning = Color(hex: "#FFB84D")
-    static let danger = Color(hex: "#FF5C75")
-    static let textPrimary = Color.white.opacity(0.94)
-    static let textSecondary = Color.white.opacity(0.58)
-    static let textMuted = Color.white.opacity(0.38)
+    static var current: AppThemePalette = AppThemePalette.palette(for: .obsidian)
+
+    static var bgCanvas: Color { current.bgCanvas }
+    static var bgPanel: Color { current.bgPanel }
+    static var bgCard: Color { current.bgCard }
+    static var bgElevated: Color { current.bgElevated }
+    static var border: Color { current.border }
+    static var borderStrong: Color { current.borderStrong }
+    static var accent: Color { current.accent }
+    static var accentSecondary: Color { current.accentSecondary }
+    static var accentInk: Color { current.accentInk }
+    static var accentGradient: LinearGradient { current.accentGradient }
+    static var success: Color { current.success }
+    static var warning: Color { current.warning }
+    static var danger: Color { current.danger }
+    static var textPrimary: Color { current.textPrimary }
+    static var textSecondary: Color { current.textSecondary }
+    static var textMuted: Color { current.textMuted }
 }
 
 struct DWSectionHeader: View {
@@ -144,7 +143,7 @@ struct DWPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
-            .foregroundColor(Color(hex: "#041019"))
+            .foregroundColor(DWTheme.accentInk)
             .padding(.horizontal, compact ? 12 : 16)
             .padding(.vertical, compact ? 6 : 8)
             .background(
@@ -162,6 +161,7 @@ struct DWSecondaryButtonStyle: ButtonStyle {
     var compact: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
+        let tint = DWTheme.current.isLight ? Color.black : Color.white
         configuration.label
             .font(.system(size: compact ? 11.5 : 12, weight: .medium))
             .foregroundColor(DWTheme.textPrimary)
@@ -169,7 +169,7 @@ struct DWSecondaryButtonStyle: ButtonStyle {
             .padding(.vertical, compact ? 5.5 : 7)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.white.opacity(configuration.isPressed ? 0.12 : 0.06))
+                    .fill(tint.opacity(configuration.isPressed ? 0.12 : 0.06))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)

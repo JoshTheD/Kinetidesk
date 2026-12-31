@@ -471,6 +471,14 @@ private func runNewFeatureTests() {
         check("Bundled thumbnail visible: \(preset).png",
               img != nil && WebSnapshotCache.hasVisibleContent(img!))
     }
+
+    // Theme palettes verification (all 4 Catppuccin flavors + Gruvbox + Nord + extras)
+    check("All 10 themes defined including Catppuccin, Gruvbox & Nord",
+          AppThemeID.allCases.count == 10 &&
+          AppThemeID.catppuccinLatte.palette.isLight &&
+          !AppThemeID.catppuccinMocha.palette.isLight &&
+          !AppThemeID.gruvboxDark.palette.isLight &&
+          !AppThemeID.nord.palette.isLight)
 }
 
 @main

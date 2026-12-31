@@ -15,7 +15,7 @@ struct SettingsSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("KinetiDesk Settings")
                         .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                     Text("Control desktop engine performance, multi-display behavior, and playlist cycling.")
                         .font(.system(size: 11.5))
                         .foregroundColor(DWTheme.textSecondary)
@@ -33,6 +33,58 @@ struct SettingsSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    settingsCard {
+                        DWSectionHeader(title: "Appearance & Theme", icon: "paintpalette.fill")
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                            ForEach(AppThemeID.allCases) { theme in
+                                let pal = theme.palette
+                                let isSelected = store.settings.themeID == theme
+                                Button {
+                                    DWTheme.current = pal
+                                    store.settings.themeID = theme
+                                    store.saveSettings()
+                                } label: {
+                                    HStack(spacing: 9) {
+                                        HStack(spacing: 2.5) {
+                                            ForEach(Array(pal.swatchHexes.enumerated()), id: \.offset) { _, hex in
+                                                Circle()
+                                                    .fill(Color(hex: hex))
+                                                    .frame(width: 11, height: 11)
+                                                    .overlay(Circle().stroke(Color.black.opacity(0.22), lineWidth: 0.5))
+                                            }
+                                        }
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(theme.displayName)
+                                                .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
+                                                .foregroundColor(DWTheme.textPrimary)
+                                                .lineLimit(1)
+                                            Text(pal.isLight ? "Light" : "Dark")
+                                                .font(.system(size: 9.5))
+                                                .foregroundColor(DWTheme.textMuted)
+                                        }
+                                        Spacer(minLength: 2)
+                                        if isSelected {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 13))
+                                                .foregroundColor(DWTheme.accent)
+                                        }
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .fill(isSelected ? DWTheme.accent.opacity(0.14) : DWTheme.bgPanel)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .stroke(isSelected ? DWTheme.accent : DWTheme.border, lineWidth: isSelected ? 1.4 : 0.8)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
                     settingsCard {
                         DWSectionHeader(title: "Desktop Engine", icon: "desktopcomputer")
                         DWToggleRow(
@@ -222,9 +274,10 @@ struct SettingsSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 540, height: 590)
+        .frame(width: 560, height: 640)
         .background(DWTheme.bgPanel)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(store.settings.themeID.palette.isLight ? .light : .dark)
+        .id(store.settings.themeID)
         .onAppear {
             cacheSize = store.mediaFolderSizeString()
         }
