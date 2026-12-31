@@ -17,37 +17,54 @@ const ctx = canvas.getContext('2d', { alpha: false });
 const staticCanvas = document.createElement('canvas');
 const sCtx = staticCanvas.getContext('2d', { alpha: false });
 
+let palette = {
+  bg: '#070214',
+  panel: '#19083a',
+  card: '#4f1258',
+  elevated: '#1e0638',
+  accent: '#00e5ff',
+  accent2: '#ff2d78',
+  warning: '#fff27a',
+  text: '#ffdcff',
+  isLight: false
+};
+
+function hexToRgba(hex, a) {
+  const c = String(hex || '#00d4ff').replace('#', '');
+  const full = c.length === 3 ? c.split('').map(x => x + x).join('') : c;
+  const n = parseInt(full, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
 let w = 0, h = 0, horizon = 0, t = 0, rafId = null;
 
 function buildStaticScene() {
+  document.body.style.background = palette.bg;
   horizon = h * 0.54;
 
-  // Sky gradient
   const sky = sCtx.createLinearGradient(0, 0, 0, horizon);
-  sky.addColorStop(0, '#070214');
-  sky.addColorStop(0.55, '#19083a');
-  sky.addColorStop(0.88, '#4f1258');
-  sky.addColorStop(1, '#c82b6e');
+  sky.addColorStop(0, palette.bg);
+  sky.addColorStop(0.55, palette.panel);
+  sky.addColorStop(0.88, palette.card);
+  sky.addColorStop(1, palette.accent2);
   sCtx.fillStyle = sky;
   sCtx.fillRect(0, 0, w, horizon);
 
-  // Baked subtle stars
   for (let i = 0; i < 95; i++) {
     const sx = Math.random() * w;
     const sy = Math.random() * horizon * 0.88;
     const sr = Math.random() * 1.4 + 0.4;
-    sCtx.fillStyle = `rgba(255, 220, 255, ${(0.3 + Math.random() * 0.65).toFixed(2)})`;
+    sCtx.fillStyle = hexToRgba(palette.text, (palette.isLight ? 0.25 : 0.35 + Math.random() * 0.55).toFixed(2));
     sCtx.fillRect(sx, sy, sr, sr);
   }
 
-  // Retro Sun + Halo (baked once, zero per-frame gradient or clip cost!)
   const sunR = Math.min(w, h) * 0.21;
   const sunX = w * 0.5;
   const sunY = horizon - sunR * 0.28;
 
   const halo = sCtx.createRadialGradient(sunX, sunY, sunR * 0.65, sunX, sunY, sunR * 2.1);
-  halo.addColorStop(0, 'rgba(255, 92, 168, 0.36)');
-  halo.addColorStop(1, 'rgba(255, 92, 168, 0)');
+  halo.addColorStop(0, hexToRgba(palette.accent2, 0.38));
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
   sCtx.fillStyle = halo;
   sCtx.beginPath();
   sCtx.arc(sunX, sunY, sunR * 2.1, 0, Math.PI * 2);
@@ -58,14 +75,13 @@ function buildStaticScene() {
   sCtx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
   sCtx.clip();
   const sunGrad = sCtx.createLinearGradient(0, sunY - sunR, 0, sunY + sunR);
-  sunGrad.addColorStop(0, '#fff27a');
-  sunGrad.addColorStop(0.45, '#ff8e3c');
-  sunGrad.addColorStop(0.8, '#ff2d78');
-  sunGrad.addColorStop(1, '#9b1fff');
+  sunGrad.addColorStop(0, palette.warning || palette.text);
+  sunGrad.addColorStop(0.48, palette.accent);
+  sunGrad.addColorStop(1, palette.accent2);
   sCtx.fillStyle = sunGrad;
   sCtx.fillRect(sunX - sunR, sunY - sunR, sunR * 2, sunR * 2);
 
-  sCtx.fillStyle = '#2d0b44';
+  sCtx.fillStyle = palette.panel;
   for (let i = 0; i < 8; i++) {
     const yy = sunY + sunR * (0.08 + i * 0.12);
     const ch = sunR * (0.015 + i * 0.008);
@@ -73,8 +89,7 @@ function buildStaticScene() {
   }
   sCtx.restore();
 
-  // Mountain range
-  sCtx.fillStyle = '#120428';
+  sCtx.fillStyle = palette.bg;
   sCtx.beginPath();
   sCtx.moveTo(0, horizon);
   for (let i = 0; i <= 80; i++) {
@@ -87,31 +102,28 @@ function buildStaticScene() {
   sCtx.closePath();
   sCtx.fill();
 
-  // Ground plane
   const ground = sCtx.createLinearGradient(0, horizon, 0, h);
-  ground.addColorStop(0, '#1e0638');
-  ground.addColorStop(0.45, '#0b031d');
-  ground.addColorStop(1, '#04010c');
+  ground.addColorStop(0, palette.elevated);
+  ground.addColorStop(0.45, palette.panel);
+  ground.addColorStop(1, palette.bg);
   sCtx.fillStyle = ground;
   sCtx.fillRect(0, horizon, w, h - horizon);
 
-  // Baked soft horizon neon glow (replaces expensive per-frame shadowBlur!)
   const hGlow = sCtx.createLinearGradient(0, horizon - 18, 0, horizon + 26);
-  hGlow.addColorStop(0, 'rgba(255, 46, 196, 0)');
-  hGlow.addColorStop(0.42, 'rgba(255, 46, 196, 0.45)');
-  hGlow.addColorStop(1, 'rgba(255, 46, 196, 0)');
+  hGlow.addColorStop(0, hexToRgba(palette.accent2, 0));
+  hGlow.addColorStop(0.42, hexToRgba(palette.accent2, 0.45));
+  hGlow.addColorStop(1, hexToRgba(palette.accent2, 0));
   sCtx.fillStyle = hGlow;
   sCtx.fillRect(0, horizon - 18, w, 44);
 
-  sCtx.strokeStyle = '#ff6fe0';
+  sCtx.strokeStyle = palette.accent2;
   sCtx.lineWidth = 2;
   sCtx.beginPath();
   sCtx.moveTo(0, horizon);
   sCtx.lineTo(w, horizon);
   sCtx.stroke();
 
-  // Baked radial perspective lines (static!)
-  sCtx.strokeStyle = 'rgba(0, 229, 255, 0.45)';
+  sCtx.strokeStyle = hexToRgba(palette.accent, 0.48);
   sCtx.lineWidth = 1.2;
   sCtx.beginPath();
   const cols = 18;
@@ -136,17 +148,15 @@ resize();
 function frame() {
   rafId = null;
   t += 0.022;
-  // Single blit of entire sky + sun + mountains + vertical grid lines
   ctx.drawImage(staticCanvas, 0, 0);
 
-  // Only animate the scrolling horizontal grid lines!
   const rows = 15;
   const offset = (t * 0.55) % 1;
   const groundH = h - horizon;
   for (let i = 0; i < rows; i++) {
     const p = (i + offset) / rows;
     const y = horizon + Math.pow(p, 2.7) * groundH;
-    ctx.strokeStyle = `rgba(255, 58, 196, ${(0.14 + p * 0.65).toFixed(2)})`;
+    ctx.strokeStyle = hexToRgba(palette.accent2, (0.14 + p * 0.65).toFixed(2));
     ctx.lineWidth = 0.8 + p * 1.6;
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -158,6 +168,13 @@ function frame() {
     rafId = requestAnimationFrame(frame);
   }
 }
+
+window.__dwApplyTheme = function(next) {
+  if (!next) return;
+  palette = Object.assign({}, palette, next);
+  buildStaticScene();
+  frame();
+};
 
 window.addEventListener('driftwall:state', e => {
   if (!e.detail.paused && rafId === null) rafId = requestAnimationFrame(frame);

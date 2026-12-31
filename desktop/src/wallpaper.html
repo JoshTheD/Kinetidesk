@@ -44,6 +44,7 @@ const vignetteLayer = document.getElementById('vignette-layer');
 
 let lastURL = '';
 let lastKind = '';
+let lastThemeKey = '';
 let refreshTimer = null;
 let lastRefreshSec = 0;
 
@@ -75,7 +76,7 @@ function applyOverlays(adj) {
   }
 }
 
-function injectWebState(paused, muted, fps, adj) {
+function injectWebState(paused, muted, fps, adj, themePalette) {
   const hideSB = adj.hideScrollbars !== false
     ? 'html,body{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}'
     : '';
@@ -83,6 +84,9 @@ function injectWebState(paused, muted, fps, adj) {
     ? '*,*::before,*::after{animation-play-state:paused!important;transition:none!important}'
     : '';
   const css = JSON.stringify(`${hideSB}\n${pauseCSS}\n${adj.customCSS || ''}`);
+  const themeJS = themePalette
+    ? `if (typeof window.__dwApplyTheme === 'function') window.__dwApplyTheme(${JSON.stringify(themePalette)});`
+    : '';
   const js = `
     (function(){
       var s = document.getElementById('driftwall-css');
@@ -91,6 +95,7 @@ function injectWebState(paused, muted, fps, adj) {
       window.__dwPaused = ${paused ? 'true' : 'false'};
       window.__dwTargetFPS = ${fps};
       window.dispatchEvent(new CustomEvent('driftwall:state', { detail: { paused: window.__dwPaused, fps: ${fps} } }));
+      ${themeJS}
       document.querySelectorAll('video,audio').forEach(function(m){
         m.muted = ${muted ? 'true' : 'false'};
         if (${paused ? 'true' : 'false'}) m.pause();
@@ -106,7 +111,7 @@ function injectWebState(paused, muted, fps, adj) {
 let latestPayload = null;
 webView.addEventListener('did-finish-load', () => {
   if (latestPayload && latestPayload.kind === 'web') {
-    injectWebState(latestPayload.isPaused, latestPayload.isMuted, latestPayload.maxFPS || 30, latestPayload.adjustments || {});
+    injectWebState(latestPayload.isPaused, latestPayload.isMuted, latestPayload.maxFPS || 30, latestPayload.adjustments || {}, latestPayload.themePalette || null);
   }
 });
 
@@ -122,6 +127,7 @@ window.driftwall.onWallpaperPayload((p) => {
       gifImg.src = p.url;
       lastURL = p.url;
       lastKind = 'gif';
+      lastThemeKey = '';
     }
     const fitMap = { fill: 'cover', fit: 'contain', stretch: 'fill', center: 'none' };
     gifImg.style.objectFit = fitMap[adj.fitMode] || 'cover';
@@ -131,11 +137,18 @@ window.driftwall.onWallpaperPayload((p) => {
     const oy = (adj.offsetY || 0) * 45;
     gifImg.style.transform = `translate(${ox}%, ${oy}%) scale(${sx}, ${sy})`;
     applyFilters(gifImg, adj);
+    if (p.themePalette && p.themePalette.key !== 'obsidian') {
+      tintLayer.style.display = 'block';
+      tintLayer.style.background = `linear-gradient(135deg, ${p.themePalette.accent}, ${p.themePalette.accent2})`;
+      tintLayer.style.opacity = p.themePalette.isLight ? '0.42' : '0.52';
+      stage.style.background = p.themePalette.bg;
+    }
     if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; lastRefreshSec = 0; }
   } else {
     gifImg.style.display = 'none';
     webView.style.display = 'block';
-    if (lastURL !== p.url || lastKind !== 'web') {
+    const urlChanged = (lastURL !== p.url || lastKind !== 'web');
+    if (urlChanged) {
       webView.src = p.url;
       lastURL = p.url;
       lastKind = 'web';
@@ -149,7 +162,14 @@ window.driftwall.onWallpaperPayload((p) => {
     if (typeof webView.setZoomFactor === 'function') {
       try { webView.setZoomFactor(Math.max(0.35, Math.min(3.0, adj.webZoom || 1))); } catch {}
     }
-    injectWebState(p.isPaused, p.isMuted, p.maxFPS || 30, adj);
+    const nextThemeKey = p.themePalette ? (p.themePalette.key || 'custom') : '';
+    const reloadedForThemeReset = !nextThemeKey && lastThemeKey && !urlChanged;
+    lastThemeKey = nextThemeKey;
+    if (reloadedForThemeReset) {
+      webView.reload();
+    } else {
+      injectWebState(p.isPaused, p.isMuted, p.maxFPS || 30, adj, p.themePalette || null);
+    }
 
     const refreshSec = Number(adj.autoRefreshSeconds) || 0;
     if (refreshSec !== lastRefreshSec) {

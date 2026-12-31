@@ -14,6 +14,8 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
     private var lastTargetFPS: Int = 30
     private var lastScrollX: Double = 0.0
     private var lastScrollY: Double = 0.0
+    private var lastThemeKey: String = ""
+    private var lastThemeJSON: String = ""
     private var lastReloadToken: Int = 0
     private var autoRefreshTimer: Timer?
     private var currentRefreshSeconds: Int = 0
@@ -128,6 +130,7 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
         isPaused: Bool,
         isMuted: Bool,
         maxFPS: Int = 30,
+        themePalette: AppThemePalette? = nil,
         reloadToken: Int
     ) {
         let clampedFPS = max(10, min(60, maxFPS))
@@ -196,6 +199,21 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
             currentRefreshSeconds = adjustments.autoRefreshSeconds
             rebuildRefreshTimer()
         }
+
+        // Dynamic palette theme injection for bundled HTML5 presets
+        let nextKey = themePalette?.cacheKey ?? ""
+        let nextJSON = themePalette?.toJSONString() ?? ""
+        let hadPreviousTheme = !lastThemeKey.isEmpty
+        if nextKey != lastThemeKey || urlChanged || forceReload {
+            lastThemeKey = nextKey
+            lastThemeJSON = nextJSON
+            if !nextJSON.isEmpty {
+                applyTheme(json: nextJSON)
+            } else if hadPreviousTheme && !urlChanged && !forceReload {
+                // Turning theme sync off restores the preset's original built-in colors.
+                load(url: url)
+            }
+        }
     }
 
     private func load(url: URL) {
@@ -229,7 +247,21 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
         if lastScrollX > 0.002 || lastScrollY > 0.002 {
             applyScroll(x: lastScrollX, y: lastScrollY)
         }
+        if !lastThemeJSON.isEmpty {
+            applyTheme(json: lastThemeJSON)
+        }
         applyPlaybackState(paused: lastPaused, fps: lastTargetFPS)
+    }
+
+    private func applyTheme(json: String) {
+        let js = """
+        (function() {
+          if (typeof window.__dwApplyTheme === 'function') {
+            window.__dwApplyTheme(\(json));
+          }
+        })();
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
     private func applyCSS(hideScrollbars: Bool, customCSS: String) {
@@ -335,6 +367,7 @@ struct WebNSView: NSViewRepresentable {
     let isMuted: Bool
     let isThumbnail: Bool
     let maxFPS: Int
+    var themePalette: AppThemePalette? = nil
     let reloadToken: Int
 
     func makeCoordinator() -> WebWallpaperController {
@@ -348,6 +381,7 @@ struct WebNSView: NSViewRepresentable {
             isPaused: isPaused,
             isMuted: isMuted,
             maxFPS: maxFPS,
+            themePalette: themePalette,
             reloadToken: reloadToken
         )
         return context.coordinator.webView
@@ -360,6 +394,7 @@ struct WebNSView: NSViewRepresentable {
             isPaused: isPaused,
             isMuted: isMuted,
             maxFPS: maxFPS,
+            themePalette: themePalette,
             reloadToken: reloadToken
         )
     }

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -8,6 +9,14 @@ struct SettingsSheet: View {
     @ObservedObject var updateManager: UpdateManager
     @ObservedObject var community: CommunityService
     @State private var cacheSize: String = ""
+    @State private var showCustomBuilder: Bool = false
+    @State private var builderName: String = "My Palette"
+    @State private var builderIsLight: Bool = false
+    @State private var builderBG: Color = Color(hex: "#161320")
+    @State private var builderCard: Color = Color(hex: "#231E33")
+    @State private var builderAccent: Color = Color(hex: "#FF7AC6")
+    @State private var builderAccent2: Color = Color(hex: "#78E8FF")
+    @State private var themeError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -16,7 +25,7 @@ struct SettingsSheet: View {
                     Text("KinetiDesk Settings")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(DWTheme.textPrimary)
-                    Text("Control desktop engine performance, multi-display behavior, and playlist cycling.")
+                    Text("Customize themes, upload palettes, tune performance, and manage updates.")
                         .font(.system(size: 11.5))
                         .foregroundColor(DWTheme.textSecondary)
                 }
@@ -34,53 +43,96 @@ struct SettingsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     settingsCard {
-                        DWSectionHeader(title: "Appearance & Theme", icon: "paintpalette.fill")
+                        HStack {
+                            DWSectionHeader(title: "Appearance & Theme", icon: "paintpalette.fill")
+                            Spacer()
+                            Button {
+                                importPaletteJSON()
+                            } label: {
+                                Label("Import JSON…", systemImage: "square.and.arrow.down")
+                            }
+                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
+
+                            Button {
+                                showCustomBuilder.toggle()
+                            } label: {
+                                Label("New Palette", systemImage: showCustomBuilder ? "chevron.up" : "plus")
+                            }
+                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                        }
+
+                        DWToggleRow(
+                            title: "Sync Pre-Designed Wallpapers to Theme",
+                            subtitle: "Recolor built-in backgrounds and gallery thumbnails to match your active palette",
+                            isOn: binding(\.syncPresetsToTheme)
+                        )
+
+                        if let err = themeError {
+                            Text(err)
+                                .font(.system(size: 11))
+                                .foregroundColor(DWTheme.danger)
+                        }
+
+                        if showCustomBuilder {
+                            VStack(alignment: .leading, spacing: 10) {
+                                TextField("Palette Name", text: $builderName)
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 12))
+                                    .foregroundColor(DWTheme.textPrimary)
+                                    .padding(7)
+                                    .background(RoundedRectangle(cornerRadius: 7).fill(DWTheme.bgPanel))
+                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(DWTheme.borderStrong, lineWidth: 0.8))
+
+                                HStack(spacing: 12) {
+                                    ColorPicker("Base", selection: $builderBG, supportsOpacity: false)
+                                    ColorPicker("Card", selection: $builderCard, supportsOpacity: false)
+                                    ColorPicker("Accent", selection: $builderAccent, supportsOpacity: false)
+                                    ColorPicker("Accent 2", selection: $builderAccent2, supportsOpacity: false)
+                                }
+                                .font(.system(size: 11))
+                                .foregroundColor(DWTheme.textSecondary)
+
+                                HStack {
+                                    Toggle("Light mode text", isOn: $builderIsLight)
+                                        .toggleStyle(.switch)
+                                        .controlSize(.mini)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(DWTheme.textSecondary)
+                                    Spacer()
+                                    Button("Save & Apply Palette") {
+                                        createCustomPalette()
+                                    }
+                                    .buttonStyle(DWPrimaryButtonStyle(compact: true))
+                                }
+                            }
+                            .padding(10)
+                            .background(RoundedRectangle(cornerRadius: 9).fill(DWTheme.bgElevated.opacity(0.6)))
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(DWTheme.accent.opacity(0.35), lineWidth: 0.8))
+                        }
+
+                        // Built-in Themes Grid
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                             ForEach(AppThemeID.allCases) { theme in
                                 let pal = theme.palette
-                                let isSelected = store.settings.themeID == theme
-                                Button {
-                                    DWTheme.current = pal
-                                    store.settings.themeID = theme
-                                    store.saveSettings()
-                                } label: {
-                                    HStack(spacing: 9) {
-                                        HStack(spacing: 2.5) {
-                                            ForEach(Array(pal.swatchHexes.enumerated()), id: \.offset) { _, hex in
-                                                Circle()
-                                                    .fill(Color(hex: hex))
-                                                    .frame(width: 11, height: 11)
-                                                    .overlay(Circle().stroke(Color.black.opacity(0.22), lineWidth: 0.5))
-                                            }
-                                        }
-                                        VStack(alignment: .leading, spacing: 1) {
-                                            Text(theme.displayName)
-                                                .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
-                                                .foregroundColor(DWTheme.textPrimary)
-                                                .lineLimit(1)
-                                            Text(pal.isLight ? "Light" : "Dark")
-                                                .font(.system(size: 9.5))
-                                                .foregroundColor(DWTheme.textMuted)
-                                        }
-                                        Spacer(minLength: 2)
-                                        if isSelected {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .font(.system(size: 13))
-                                                .foregroundColor(DWTheme.accent)
-                                        }
-                                    }
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 8)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .fill(isSelected ? DWTheme.accent.opacity(0.14) : DWTheme.bgPanel)
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .stroke(isSelected ? DWTheme.accent : DWTheme.border, lineWidth: isSelected ? 1.4 : 0.8)
-                                    )
+                                let isSelected = (store.settings.selectedCustomThemeID == nil && store.settings.themeID == theme)
+                                themeTile(palette: pal, isSelected: isSelected, customID: nil) {
+                                    store.selectBuiltInTheme(theme)
                                 }
-                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        // Uploaded / Custom Themes
+                        if !store.settings.customThemes.isEmpty {
+                            Divider().background(DWTheme.border)
+                            DWSectionHeader(title: "Custom Uploaded Palettes", icon: "sparkles")
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                                ForEach(store.settings.customThemes) { custom in
+                                    let pal = custom.toAppThemePalette()
+                                    let isSelected = (store.settings.selectedCustomThemeID == custom.id)
+                                    themeTile(palette: pal, isSelected: isSelected, customID: custom.id) {
+                                        store.selectCustomTheme(custom.id)
+                                    }
+                                }
                             }
                         }
                     }
@@ -224,7 +276,7 @@ struct SettingsSheet: View {
                                 TextField("https://raw.githubusercontent.com/…/catalog.json", text: binding(\.communityCatalogURL))
                                     .textFieldStyle(.plain)
                                     .font(.system(size: 11, design: .monospaced))
-                                    .foregroundColor(.white)
+                                    .foregroundColor(DWTheme.textPrimary)
                                     .padding(6)
                                     .background(RoundedRectangle(cornerRadius: 6).fill(DWTheme.bgPanel))
                                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(DWTheme.border, lineWidth: 0.8))
@@ -274,13 +326,133 @@ struct SettingsSheet: View {
             }
         }
         .padding(22)
-        .frame(width: 560, height: 640)
+        .frame(width: 600, height: 690)
         .background(DWTheme.bgPanel)
-        .preferredColorScheme(store.settings.themeID.palette.isLight ? .light : .dark)
-        .id(store.settings.themeID)
+        .preferredColorScheme(store.settings.activePalette.isLight ? .light : .dark)
+        .id(store.settings.activePalette.cacheKey)
         .onAppear {
             cacheSize = store.mediaFolderSizeString()
         }
+    }
+
+    @ViewBuilder
+    private func themeTile(palette pal: AppThemePalette, isSelected: Bool, customID: UUID?, onSelect: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Button(action: onSelect) {
+                HStack(spacing: 9) {
+                    HStack(spacing: 2.5) {
+                        ForEach(Array(pal.swatchHexes.enumerated()), id: \.offset) { _, hex in
+                            Circle()
+                                .fill(Color(hex: hex))
+                                .frame(width: 11, height: 11)
+                                .overlay(Circle().stroke(Color.black.opacity(0.22), lineWidth: 0.5))
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(pal.name)
+                            .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
+                            .foregroundColor(DWTheme.textPrimary)
+                            .lineLimit(1)
+                        Text(pal.isLight ? "Light" : "Dark")
+                            .font(.system(size: 9.5))
+                            .foregroundColor(DWTheme.textMuted)
+                    }
+                    Spacer(minLength: 2)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundColor(DWTheme.accent)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            if let cid = customID,
+               let customObj = store.settings.customThemes.first(where: { $0.id == cid }) {
+                Button {
+                    exportPaletteJSON(customObj)
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 11))
+                        .foregroundColor(DWTheme.textMuted)
+                }
+                .buttonStyle(.plain)
+                .help("Export palette JSON")
+
+                Button {
+                    store.deleteCustomTheme(cid)
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11))
+                        .foregroundColor(DWTheme.danger.opacity(0.85))
+                }
+                .buttonStyle(.plain)
+                .help("Delete custom palette")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(isSelected ? DWTheme.accent.opacity(0.14) : DWTheme.bgPanel)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(isSelected ? DWTheme.accent : DWTheme.border, lineWidth: isSelected ? 1.4 : 0.8)
+        )
+    }
+
+    private func importPaletteJSON() {
+        themeError = nil
+        let panel = NSOpenPanel()
+        panel.title = "Import Color Palette JSON"
+        panel.allowedContentTypes = [.json]
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try store.importCustomTheme(from: url)
+        } catch {
+            themeError = "Could not import palette: \(error.localizedDescription)"
+        }
+    }
+
+    private func exportPaletteJSON(_ custom: CustomThemePalette) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "\(custom.name.lowercased().replacingOccurrences(of: " ", with: "-")).json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        if let data = try? custom.exportJSONData() {
+            try? data.write(to: url, options: .atomic)
+            store.showToast("Exported \(custom.name)")
+        }
+    }
+
+    private func createCustomPalette() {
+        let bg = builderBG.toHexString()
+        let card = builderCard.toHexString()
+        let accent = builderAccent.toHexString()
+        let accent2 = builderAccent2.toHexString()
+        let trimmed = builderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let palette = CustomThemePalette(
+            id: UUID(),
+            name: trimmed.isEmpty ? "Custom Palette" : trimmed,
+            isLight: builderIsLight,
+            bgCanvasHex: bg,
+            bgPanelHex: CustomThemePalette.shiftHex(bg, by: builderIsLight ? -0.04 : 0.04),
+            bgCardHex: card,
+            bgElevatedHex: CustomThemePalette.shiftHex(card, by: builderIsLight ? -0.06 : 0.07),
+            accentHex: accent,
+            accentSecondaryHex: accent2,
+            successHex: builderIsLight ? "#40A02B" : "#28E09B",
+            warningHex: builderIsLight ? "#DF8E1D" : "#FFB84D",
+            dangerHex: builderIsLight ? "#D20F39" : "#FF5C75",
+            textPrimaryHex: builderIsLight ? "#2A2D3D" : "#F0F4FF",
+            textSecondaryHex: builderIsLight ? "#4E5368" : "#A6ADC8",
+            textMutedHex: builderIsLight ? "#6C7186" : "#77819B"
+        )
+        store.saveCustomTheme(palette, select: true)
+        showCustomBuilder = false
     }
 
     private func binding<T>(_ keyPath: WritableKeyPath<AppSettings, T>) -> Binding<T> {

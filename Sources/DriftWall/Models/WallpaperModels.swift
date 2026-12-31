@@ -295,7 +295,18 @@ struct AppSettings: Codable, Equatable {
     var communityCatalogURL: String = "https://raw.githubusercontent.com/JoshTheD/Kinetidesk/main/community/catalog.json"
     var authorName: String = ""
     var themeID: AppThemeID = .obsidian
+    var selectedCustomThemeID: UUID? = nil
+    var customThemes: [CustomThemePalette] = []
+    var syncPresetsToTheme: Bool = true
     var activeWallpaperByDisplay: [String: UUID] = [:]
+
+    var activePalette: AppThemePalette {
+        if let cid = selectedCustomThemeID,
+           let custom = customThemes.first(where: { $0.id == cid }) {
+            return custom.toAppThemePalette()
+        }
+        return themeID.palette
+    }
     var lastSelectedDisplayKey: String = "ALL"
 
     static let allDisplaysKey = "ALL"
@@ -327,6 +338,9 @@ struct AppSettings: Codable, Equatable {
         }
         authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? ""
         themeID = try c.decodeIfPresent(AppThemeID.self, forKey: .themeID) ?? .obsidian
+        selectedCustomThemeID = try c.decodeIfPresent(UUID.self, forKey: .selectedCustomThemeID)
+        customThemes = try c.decodeIfPresent([CustomThemePalette].self, forKey: .customThemes) ?? []
+        syncPresetsToTheme = try c.decodeIfPresent(Bool.self, forKey: .syncPresetsToTheme) ?? true
         activeWallpaperByDisplay = try c.decodeIfPresent([String: UUID].self, forKey: .activeWallpaperByDisplay) ?? [:]
         lastSelectedDisplayKey = try c.decodeIfPresent(String.self, forKey: .lastSelectedDisplayKey) ?? "ALL"
     }

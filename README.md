@@ -7,7 +7,7 @@ A native macOS live wallpaper studio inspired by **Wallpaper Engine**. Display a
 Go to the [Releases page](https://github.com/JoshTheD/Kinetidesk/releases/latest) and download the build for your operating system:
 
 ### macOS (Apple Silicon `arm64`, macOS 14+)
-1. Download **`KinetiDesk-v1.2.3-macOS-arm64.zip`**.
+1. Download **`KinetiDesk-v1.3.0-macOS-arm64.zip`**.
 2. Double-click the zip in `Downloads` to extract **`KinetiDesk.app`**.
 3. Drag **`KinetiDesk.app`** into **`Applications`**.
 4. First launch (ad-hoc signed, not Apple-notarized):
@@ -20,20 +20,20 @@ Go to the [Releases page](https://github.com/JoshTheD/Kinetidesk/releases/latest
 5. Closing the studio window keeps your wallpaper running in the **menu bar**; clicking the Dock icon reopens it.
 
 ### Windows (`x64`, Windows 10/11)
-1. Download **`KinetiDesk-v1.2.3-Windows-x64-Setup.exe`** (installer) or **`KinetiDesk-v1.2.3-Windows-x64.zip`** (portable).
+1. Download **`KinetiDesk-v1.3.0-Windows-x64-Setup.exe`** (installer) or **`KinetiDesk-v1.3.0-Windows-x64.zip`** (portable).
 2. Run the installer (if SmartScreen appears, click **More info → Run anyway**).
 3. Launch **KinetiDesk** from the Start Menu or Desktop shortcut. It automatically attaches to the Windows desktop layer (`WorkerW`) behind your desktop icons and minimizes to the **system tray** when closed.
 
 ### Linux (`x64`, X11 / Desktop environments)
-1. Download **`KinetiDesk-v1.2.3-Linux-x86_64.AppImage`** (universal) or **`KinetiDesk-v1.2.3-Linux-amd64.deb`** (Ubuntu/Debian).
+1. Download **`KinetiDesk-v1.3.0-Linux-x86_64.AppImage`** (universal) or **`KinetiDesk-v1.3.0-Linux-amd64.deb`** (Ubuntu/Debian).
 2. **AppImage:**
    ```bash
-   chmod +x KinetiDesk-v1.2.3-Linux-x86_64.AppImage
-   ./KinetiDesk-v1.2.3-Linux-x86_64.AppImage
+   chmod +x KinetiDesk-v1.3.0-Linux-x86_64.AppImage
+   ./KinetiDesk-v1.3.0-Linux-x86_64.AppImage
    ```
    **Debian/Ubuntu (`.deb`):**
    ```bash
-   sudo dpkg -i KinetiDesk-v1.2.3-Linux-amd64.deb
+   sudo dpkg -i KinetiDesk-v1.3.0-Linux-amd64.deb
    kinetidesk-desktop
    ```
 3. KinetiDesk uses the native X11 `desktop` window layer and keeps running in the **system tray** when closed.

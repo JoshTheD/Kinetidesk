@@ -479,6 +479,73 @@ private func runNewFeatureTests() {
           !AppThemeID.catppuccinMocha.palette.isLight &&
           !AppThemeID.gruvboxDark.palette.isLight &&
           !AppThemeID.nord.palette.isLight)
+
+    // Custom color palette parsing (full JSON + minimal colors array) & export round-trip
+    let minimalJSON = ##"{"name": "Sunset Glow", "colors": ["#1a1423", "#3d314a", "#ff6b6b", "#ffd166"]}"##.data(using: .utf8)!
+    let minimalParsed = try? CustomThemePalette.parse(from: minimalJSON)
+    check("CustomThemePalette parses minimal colors array JSON",
+          minimalParsed != nil &&
+          minimalParsed!.name == "Sunset Glow" &&
+          minimalParsed!.bgCanvasHex == "#1A1423" &&
+          minimalParsed!.bgCardHex == "#3D314A" &&
+          minimalParsed!.accentHex == "#FF6B6B" &&
+          minimalParsed!.accentSecondaryHex == "#FFD166" &&
+          !minimalParsed!.isLight)
+
+    let lightJSON = ##"{"name": "Cream Paper", "colors": ["#f5f0e6", "#e6dfd3", "#d97706", "#2563eb"]}"##.data(using: .utf8)!
+    let lightParsed = try? CustomThemePalette.parse(from: lightJSON)
+    check("CustomThemePalette auto-detects light background luminance",
+          lightParsed != nil && lightParsed!.isLight)
+
+    if let p = minimalParsed, let exported = try? p.exportJSONData() {
+        let reparsed = try? CustomThemePalette.parse(from: exported)
+        check("CustomThemePalette exportJSONData round-trips cleanly",
+              reparsed != nil &&
+              reparsed!.name == p.name &&
+              reparsed!.bgCanvasHex == p.bgCanvasHex &&
+              reparsed!.accentHex == p.accentHex &&
+              reparsed!.accentSecondaryHex == p.accentSecondaryHex &&
+              reparsed!.textPrimaryHex == p.textPrimaryHex)
+    } else {
+        check("CustomThemePalette exportJSONData round-trips cleanly", false, "export failed")
+    }
+
+    // Active palette resolution & WallpaperStore custom theme persistence
+    let themeStoreDir = makeTempDir("CustomThemes")
+    defer { try? FileManager.default.removeItem(at: themeStoreDir) }
+    let themeStore = WallpaperStore(baseDirectoryURL: themeStoreDir, seedPresets: false)
+    let tempPaletteFile = themeStoreDir.appendingPathComponent("sunset.json")
+    try? minimalJSON.write(to: tempPaletteFile)
+    let importedPalette = try? themeStore.importCustomTheme(from: tempPaletteFile)
+    check("WallpaperStore imports and selects custom palette",
+          importedPalette != nil &&
+          themeStore.settings.selectedCustomThemeID == importedPalette!.id &&
+          themeStore.settings.activePalette.name == "Sunset Glow" &&
+          themeStore.settings.activePalette.accentHex == "#FF6B6B")
+
+    let reloadedThemeStore = WallpaperStore(baseDirectoryURL: themeStoreDir, seedPresets: false)
+    check("WallpaperStore persists custom palettes across reload",
+          reloadedThemeStore.settings.customThemes.count == 1 &&
+          reloadedThemeStore.settings.activePalette.name == "Sunset Glow")
+
+    if let cid = importedPalette?.id {
+        reloadedThemeStore.deleteCustomTheme(cid)
+        check("WallpaperStore deletes custom palette and falls back to built-in",
+              reloadedThemeStore.settings.customThemes.isEmpty &&
+              reloadedThemeStore.settings.selectedCustomThemeID == nil &&
+              reloadedThemeStore.settings.activePalette.id == reloadedThemeStore.settings.themeID)
+    }
+
+    // ThemeRecolorCache LUT recoloring on bundled preset thumbnail
+    if let auroraImg = NSImage(contentsOf: presetsDir.appendingPathComponent("aurora_drift.png")) {
+        for pal in [AppThemeID.catppuccinMocha.palette, AppThemeID.catppuccinLatte.palette, AppThemeID.gruvboxDark.palette, AppThemeID.nord.palette] {
+            let recolored = ThemeRecolorCache.shared.recoloredThumbnail(base: auroraImg, key: "test:aurora_drift", palette: pal)
+            check("ThemeRecolorCache recolors aurora_drift.png for \(pal.name)",
+                  recolored !== auroraImg && WebSnapshotCache.hasVisibleContent(recolored))
+        }
+    } else {
+        check("ThemeRecolorCache aurora_drift.png available", false)
+    }
 }
 
 @main

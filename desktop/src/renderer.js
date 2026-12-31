@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.2.3' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.0' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -40,14 +40,34 @@ function selectedItem() {
   return state.items.find(i => i.id === selectedId) || null;
 }
 
+function applyActiveTheme() {
+  const s = state.settings || {};
+  const root = document.documentElement;
+  const custom = s.selectedCustomThemeID && Array.isArray(s.customThemes)
+    ? s.customThemes.find(t => t.id === s.selectedCustomThemeID)
+    : null;
+  if (custom) {
+    root.setAttribute('data-theme', 'custom');
+    const vars = {
+      '--bg': custom.bg, '--panel': custom.panel, '--card': custom.card, '--elev': custom.elevated,
+      '--accent': custom.accent, '--accent2': custom.accent2, '--text': custom.text, '--muted': custom.muted,
+      '--accent-ink': custom.isLight ? '#FFFFFF' : '#11131A'
+    };
+    for (const [k, v] of Object.entries(vars)) if (v) root.style.setProperty(k, v);
+  } else {
+    root.setAttribute('data-theme', s.themeID || 'obsidian');
+    ['--bg', '--panel', '--card', '--elev', '--accent', '--accent2', '--text', '--muted', '--accent-ink'].forEach(k => root.style.removeProperty(k));
+  }
+}
+
 function renderAll() {
   const s = state.settings;
   const active = activeWallpaper();
   if (!selectedId && active) selectedId = active.id;
 
   // Theme & Status
-  document.documentElement.setAttribute('data-theme', s.themeID || 'obsidian');
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.2.3'}`;
+  applyActiveTheme();
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.0'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   $('btn-pause').textContent = s.globalPaused ? '▶' : '⏸';
@@ -674,18 +694,24 @@ function bindUI() {
     <h3>KinetiDesk Settings (v${state.version})</h3>
     <label class="field">Theme
       <select id="s-theme">
-        <option value="obsidian" ${(state.settings.themeID || 'obsidian') === 'obsidian' ? 'selected' : ''}>KinetiDesk Obsidian</option>
-        <option value="catppuccinMocha" ${state.settings.themeID === 'catppuccinMocha' ? 'selected' : ''}>Catppuccin Mocha</option>
-        <option value="catppuccinMacchiato" ${state.settings.themeID === 'catppuccinMacchiato' ? 'selected' : ''}>Catppuccin Macchiato</option>
-        <option value="catppuccinFrappe" ${state.settings.themeID === 'catppuccinFrappe' ? 'selected' : ''}>Catppuccin Frappé</option>
-        <option value="catppuccinLatte" ${state.settings.themeID === 'catppuccinLatte' ? 'selected' : ''}>Catppuccin Latte (Light)</option>
-        <option value="gruvboxDark" ${state.settings.themeID === 'gruvboxDark' ? 'selected' : ''}>Gruvbox Dark</option>
-        <option value="nord" ${state.settings.themeID === 'nord' ? 'selected' : ''}>Nord</option>
-        <option value="tokyoNight" ${state.settings.themeID === 'tokyoNight' ? 'selected' : ''}>Tokyo Night</option>
-        <option value="dracula" ${state.settings.themeID === 'dracula' ? 'selected' : ''}>Dracula</option>
-        <option value="rosePine" ${state.settings.themeID === 'rosePine' ? 'selected' : ''}>Rosé Pine</option>
+        <option value="obsidian" ${(!state.settings.selectedCustomThemeID && (state.settings.themeID || 'obsidian') === 'obsidian') ? 'selected' : ''}>KinetiDesk Obsidian</option>
+        <option value="catppuccinMocha" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'catppuccinMocha') ? 'selected' : ''}>Catppuccin Mocha</option>
+        <option value="catppuccinMacchiato" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'catppuccinMacchiato') ? 'selected' : ''}>Catppuccin Macchiato</option>
+        <option value="catppuccinFrappe" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'catppuccinFrappe') ? 'selected' : ''}>Catppuccin Frappé</option>
+        <option value="catppuccinLatte" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'catppuccinLatte') ? 'selected' : ''}>Catppuccin Latte (Light)</option>
+        <option value="gruvboxDark" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'gruvboxDark') ? 'selected' : ''}>Gruvbox Dark</option>
+        <option value="nord" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'nord') ? 'selected' : ''}>Nord</option>
+        <option value="tokyoNight" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'tokyoNight') ? 'selected' : ''}>Tokyo Night</option>
+        <option value="dracula" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'dracula') ? 'selected' : ''}>Dracula</option>
+        <option value="rosePine" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'rosePine') ? 'selected' : ''}>Rosé Pine</option>
+        ${(state.settings.customThemes || []).map(t => `<option value="custom:${escapeHTML(t.id)}" ${state.settings.selectedCustomThemeID === t.id ? 'selected' : ''}>Custom: ${escapeHTML(t.name)}</option>`).join('')}
       </select>
     </label>
+    <label class="field-row"><span>Sync Pre-Designed Wallpapers to Theme</span><input type="checkbox" id="s-sync-theme" ${state.settings.syncPresetsToTheme !== false ? 'checked' : ''}></label>
+    <div class="row">
+      <input type="file" id="s-theme-file" accept=".json" hidden>
+      <button class="btn secondary full" id="s-import-theme">Import Custom Palette JSON…</button>
+    </div>
     <label class="field">Performance Mode
       <select id="s-perf">
         <option value="eco" ${state.settings.performanceProfile === 'eco' ? 'selected' : ''}>Eco (15 FPS)</option>
@@ -704,17 +730,67 @@ function bindUI() {
       <button class="btn primary" id="s-save">Save</button>
     </div>
   `, (close) => {
-    $('s-cancel').onclick = close;
+    $('s-cancel').onclick = () => { applyActiveTheme(); close(); };
     $('s-check-upd').onclick = async () => {
       const r = await window.driftwall.checkUpdates(true);
       showToast(r.available ? `Update v${r.info.version} available!` : (r.ok ? 'Up to date!' : r.error));
     };
     $('s-theme').onchange = () => {
-      document.documentElement.setAttribute('data-theme', $('s-theme').value);
+      const val = $('s-theme').value;
+      const root = document.documentElement;
+      const themeVars = ['--bg', '--panel', '--card', '--elev', '--accent', '--accent2', '--text', '--muted', '--accent-ink'];
+      if (val.startsWith('custom:')) {
+        const cid = val.slice(7);
+        const custom = (state.settings.customThemes || []).find(t => t.id === cid);
+        if (custom) {
+          root.setAttribute('data-theme', 'custom');
+          const vars = {
+            '--bg': custom.bg, '--panel': custom.panel, '--card': custom.card, '--elev': custom.elevated,
+            '--accent': custom.accent, '--accent2': custom.accent2, '--text': custom.text, '--muted': custom.muted,
+            '--accent-ink': custom.isLight ? '#FFFFFF' : '#11131A'
+          };
+          for (const [k, v] of Object.entries(vars)) if (v) root.style.setProperty(k, v);
+        }
+      } else {
+        root.setAttribute('data-theme', val);
+        themeVars.forEach(k => root.style.removeProperty(k));
+      }
+    };
+    $('s-import-theme').onclick = () => $('s-theme-file').click();
+    $('s-theme-file').onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const raw = JSON.parse(await file.text());
+        const list = Array.isArray(raw.colors) ? raw.colors : [];
+        const bg = raw.bgCanvas || raw.bg || raw.background || list[0] || '#14161F';
+        const card = raw.bgCard || raw.card || raw.surface || list[1] || '#1F2230';
+        const accent = raw.accent || raw.primary || list[2] || '#00D4FF';
+        const accent2 = raw.accentSecondary || raw.accent2 || raw.secondary || list[3] || '#7C5CFF';
+        const pal = {
+          id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+          key: 'custom-' + Date.now(),
+          name: raw.name || file.name.replace(/\.json$/i, ''),
+          isLight: Boolean(raw.isLight),
+          bg, panel: raw.bgPanel || raw.panel || bg, card, elevated: raw.bgElevated || raw.elevated || card,
+          accent, accent2, text: raw.textPrimary || raw.text || (raw.isLight ? '#2A2D3D' : '#F0F4FF'),
+          muted: raw.textMuted || raw.muted || '#8E97AE'
+        };
+        const updated = [...(state.settings.customThemes || []), pal];
+        await window.driftwall.saveSettings({ customThemes: updated, selectedCustomThemeID: pal.id });
+        showToast(`Imported palette "${pal.name}"`);
+        close();
+      } catch (err) {
+        showToast(`Invalid palette JSON: ${err.message}`);
+      }
     };
     $('s-save').onclick = () => {
+      const val = $('s-theme').value;
+      const isCustom = val.startsWith('custom:');
       window.driftwall.saveSettings({
-        themeID: $('s-theme').value,
+        themeID: isCustom ? (state.settings.themeID || 'obsidian') : val,
+        selectedCustomThemeID: isCustom ? val.slice(7) : null,
+        syncPresetsToTheme: $('s-sync-theme').checked,
         performanceProfile: $('s-perf').value,
         keepRunningInTray: $('s-tray').checked,
         pauseOnBattery: $('s-bat').checked,

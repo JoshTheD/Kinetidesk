@@ -152,9 +152,11 @@ struct GalleryView: View {
                             LazyVGrid(columns: columns, spacing: 14) {
                                 ForEach(items) { item in
                                     let activeForDisplay = engine.activeWallpaper(for: selectedDisplayKey)?.id == item.id
+                                    let appliedPalette: AppThemePalette? = store.settings.syncPresetsToTheme ? store.settings.activePalette : nil
                                     WallpaperCardView(
                                         item: item,
                                         sourceURL: store.resolveURL(for: item),
+                                        themePalette: appliedPalette,
                                         isSelected: selectedID == item.id,
                                         isActive: activeForDisplay,
                                         onSelect: {
@@ -204,8 +206,9 @@ struct GalleryView: View {
 
     @ViewBuilder
     private func activeHeroStrip(item: WallpaperItem) -> some View {
+        let appliedPalette: AppThemePalette? = store.settings.syncPresetsToTheme ? store.settings.activePalette : nil
         HStack(spacing: 14) {
-            CachedThumbnailView(item: item, sourceURL: store.resolveURL(for: item))
+            CachedThumbnailView(item: item, sourceURL: store.resolveURL(for: item), themePalette: appliedPalette)
                 .frame(width: 126, height: 74)
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay(

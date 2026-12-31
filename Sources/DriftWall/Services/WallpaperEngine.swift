@@ -17,6 +17,7 @@ private struct RenderSignature: Equatable {
     let isPaused: Bool
     let isMuted: Bool
     let maxFPS: Int
+    let themeKey: String
     let frame: CGRect
 }
 
@@ -289,6 +290,7 @@ final class WallpaperEngine: ObservableObject {
 
             let effectiveMuted = store.settings.globalMuted || item.adjustments.muteAudio
             let effectivePaused = isEffectivelyPaused
+            let appliedPalette: AppThemePalette? = (store.settings.syncPresetsToTheme && item.isBundledPreset) ? store.settings.activePalette : nil
             let sig = RenderSignature(
                 itemID: item.id,
                 sourceURL: resolvedURL,
@@ -296,6 +298,7 @@ final class WallpaperEngine: ObservableObject {
                 isPaused: effectivePaused,
                 isMuted: effectiveMuted,
                 maxFPS: targetFPS,
+                themeKey: appliedPalette?.cacheKey ?? "none",
                 frame: screen.frame
             )
 
@@ -330,6 +333,7 @@ final class WallpaperEngine: ObservableObject {
                     isMuted: effectiveMuted,
                     isThumbnail: false,
                     maxFPS: targetFPS,
+                    themePalette: appliedPalette,
                     reloadToken: 0
                 )
                 .frame(width: screen.frame.width, height: screen.frame.height)

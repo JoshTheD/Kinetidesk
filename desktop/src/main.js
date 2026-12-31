@@ -96,6 +96,9 @@ function defaultSettings() {
     communityCatalogURL: DEFAULT_COMMUNITY_URL,
     authorName: '',
     themeID: 'obsidian',
+    selectedCustomThemeID: null,
+    customThemes: [],
+    syncPresetsToTheme: true,
     activeWallpaperByDisplay: {},
     lastSelectedDisplayKey: ALL_DISPLAYS_KEY
   };
@@ -295,6 +298,27 @@ function createDesktopWindow(display) {
   return win;
 }
 
+const BUILTIN_PALETTES = {
+  obsidian: { key: 'obsidian', isLight: false, bg: '#0B0E14', panel: '#111620', card: '#151B27', elevated: '#1A2231', accent: '#00D4FF', accent2: '#6D5DFF', success: '#28E09B', warning: '#FFB84D', danger: '#FF5C75', text: '#F0F4FF', muted: '#95A2B8' },
+  catppuccinMocha: { key: 'catppuccinMocha', isLight: false, bg: '#11111B', panel: '#181825', card: '#1E1E2E', elevated: '#313244', accent: '#CBA6F7', accent2: '#89DCEB', success: '#A6E3A1', warning: '#F9E2AF', danger: '#F38BA8', text: '#CDD6F4', muted: '#A6ADC8' },
+  catppuccinMacchiato: { key: 'catppuccinMacchiato', isLight: false, bg: '#181926', panel: '#1E2030', card: '#24273A', elevated: '#363A4F', accent: '#C6A0F6', accent2: '#91D7E3', success: '#A6DA95', warning: '#EED49F', danger: '#ED8796', text: '#CAD3F5', muted: '#A5ADCB' },
+  catppuccinFrappe: { key: 'catppuccinFrappe', isLight: false, bg: '#232634', panel: '#292C3C', card: '#303446', elevated: '#414559', accent: '#CA9EE6', accent2: '#99D1DB', success: '#A6D189', warning: '#E5C890', danger: '#E78284', text: '#C6D0F5', muted: '#A5ADCE' },
+  catppuccinLatte: { key: 'catppuccinLatte', isLight: true, bg: '#EFF1F5', panel: '#E6E9EF', card: '#DCE0E8', elevated: '#CCD0DA', accent: '#8839EF', accent2: '#1E66F5', success: '#40A02B', warning: '#DF8E1D', danger: '#D20F39', text: '#4C4F69', muted: '#5C5F77' },
+  gruvboxDark: { key: 'gruvboxDark', isLight: false, bg: '#1D2021', panel: '#282828', card: '#32302F', elevated: '#3C3836', accent: '#FE8019', accent2: '#FABD2F', success: '#B8BB26', warning: '#FABD2F', danger: '#FB4934', text: '#EBDBB2', muted: '#D5C4A1' },
+  nord: { key: 'nord', isLight: false, bg: '#242933', panel: '#2E3440', card: '#3B4252', elevated: '#434C5E', accent: '#88C0D0', accent2: '#81A1C1', success: '#A3BE8C', warning: '#EBCB8B', danger: '#BF616A', text: '#ECEFF4', muted: '#D8DEE9' },
+  tokyoNight: { key: 'tokyoNight', isLight: false, bg: '#13141C', panel: '#1A1B26', card: '#24283B', elevated: '#2F354D', accent: '#7AA2F7', accent2: '#BB9AF7', success: '#9ECE6A', warning: '#E0AF68', danger: '#F7768E', text: '#C0CAF5', muted: '#A9B1D6' },
+  dracula: { key: 'dracula', isLight: false, bg: '#1E1F29', panel: '#282A36', card: '#313444', elevated: '#44475A', accent: '#BD93F9', accent2: '#FF79C6', success: '#50FA7B', warning: '#F1FA8C', danger: '#FF5555', text: '#F8F8F2', muted: '#C8C9DC' },
+  rosePine: { key: 'rosePine', isLight: false, bg: '#12101B', panel: '#191724', card: '#1F1D2E', elevated: '#2A273F', accent: '#EBBCBA', accent2: '#C4A7E7', success: '#9CCFD8', warning: '#F6C177', danger: '#EB6F92', text: '#E0DEF4', muted: '#B8B5CE' }
+};
+
+function activeThemePalette() {
+  if (settings.selectedCustomThemeID && Array.isArray(settings.customThemes)) {
+    const found = settings.customThemes.find(t => t.id === settings.selectedCustomThemeID);
+    if (found) return found;
+  }
+  return BUILTIN_PALETTES[settings.themeID] || BUILTIN_PALETTES.obsidian;
+}
+
 function pushPayloadToDesktop(displayId, win) {
   if (!win || win.isDestroyed()) return;
   const item = activeWallpaperForDisplay(displayId);
@@ -303,6 +327,7 @@ function pushPayloadToDesktop(displayId, win) {
   if (!resolvedURL) return;
 
   const interactive = item.kind === 'web' && item.adjustments.interactiveMode;
+  const pal = (settings.syncPresetsToTheme !== false && item.isBundledPreset) ? activeThemePalette() : null;
   win.setIgnoreMouseEvents(!interactive, { forward: false });
   win.webContents.send('dw:wallpaper-payload', {
     itemId: item.id,
@@ -311,7 +336,8 @@ function pushPayloadToDesktop(displayId, win) {
     adjustments: item.adjustments,
     isPaused: isEffectivelyPaused(),
     isMuted: settings.globalMuted || item.adjustments.muteAudio,
-    maxFPS: targetFPS()
+    maxFPS: targetFPS(),
+    themePalette: pal
   });
 }
 

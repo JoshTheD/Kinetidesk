@@ -90,6 +90,7 @@ struct InspectorView: View {
             VStack(alignment: .leading, spacing: 10) {
                 ZStack(alignment: .topTrailing) {
                     if let url = store.resolveURL(for: item) {
+                        let appliedPalette: AppThemePalette? = (store.settings.syncPresetsToTheme && item.isBundledPreset) ? store.settings.activePalette : nil
                         WallpaperSurfaceView(
                             itemID: item.id,
                             kind: item.kind,
@@ -99,6 +100,7 @@ struct InspectorView: View {
                             isMuted: true,
                             isThumbnail: false,
                             maxFPS: min(store.settings.performanceProfile.maxFPS, 30),
+                            themePalette: appliedPalette,
                             reloadToken: reloadToken
                         )
                     } else {

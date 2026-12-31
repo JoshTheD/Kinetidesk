@@ -19,41 +19,61 @@ const bgCtx = bgCanvas.getContext('2d', { alpha: false });
 const fgCanvas = document.createElement('canvas');
 const fgCtx = fgCanvas.getContext('2d');
 
-let w = 0, h = 0, bokeh = [], drops = [], t = 0, rafId = null;
-const palette = ['#ff9e5e', '#ffd17a', '#ff5e8c', '#4fd6ff', '#8e7dff', '#ffbe6b'];
-const sprites = [];
+let palette = {
+  bg: '#080b12',
+  panel: '#12192c',
+  accent: '#4fd6ff',
+  accent2: '#8e7dff',
+  success: '#6ef2c5',
+  warning: '#ffd17a',
+  danger: '#ff5e8c',
+  text: '#c8e1ff',
+  isLight: false
+};
 
-// Pre-render 6 glowing bokeh circle sprites once (replaces 46 per-frame createRadialGradient calls!)
-for (const c of palette) {
-  const sc = document.createElement('canvas');
-  sc.width = sc.height = 96;
-  const sCtx = sc.getContext('2d');
-  const g = sCtx.createRadialGradient(48, 48, 0, 48, 48, 48);
-  g.addColorStop(0, c);
-  g.addColorStop(0.65, c + '44');
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  sCtx.fillStyle = g;
-  sCtx.fillRect(0, 0, 96, 96);
-  sprites.push(sc);
+function hexToRgba(hex, a) {
+  const c = String(hex || '#00d4ff').replace('#', '');
+  const full = c.length === 3 ? c.split('').map(x => x + x).join('') : c;
+  const n = parseInt(full, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+let w = 0, h = 0, bokeh = [], drops = [], t = 0, rafId = null;
+let sprites = [];
+
+function buildSprites() {
+  const colors = [palette.accent, palette.accent2, palette.warning, palette.danger, palette.success, palette.accent];
+  sprites = colors.map(c => {
+    const sc = document.createElement('canvas');
+    sc.width = sc.height = 96;
+    const sCtx = sc.getContext('2d');
+    const g = sCtx.createRadialGradient(48, 48, 0, 48, 48, 48);
+    g.addColorStop(0, c);
+    g.addColorStop(0.65, hexToRgba(c, 0.28));
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    sCtx.fillStyle = g;
+    sCtx.fillRect(0, 0, 96, 96);
+    return sc;
+  });
 }
 
 function buildStaticLayers() {
+  document.body.style.background = palette.bg;
   const bg = bgCtx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#0a0f1d');
-  bg.addColorStop(0.5, '#12192c');
-  bg.addColorStop(1, '#080b12');
+  bg.addColorStop(0, palette.bg);
+  bg.addColorStop(0.5, palette.panel);
+  bg.addColorStop(1, palette.bg);
   bgCtx.fillStyle = bg;
   bgCtx.fillRect(0, 0, w, h);
 
-  // Pre-rendered vignette + window mullions overlay
   fgCtx.clearRect(0, 0, w, h);
   const vig = fgCtx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.28, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
   vig.addColorStop(0, 'rgba(0,0,0,0)');
-  vig.addColorStop(1, 'rgba(2,4,10,0.68)');
+  vig.addColorStop(1, palette.isLight ? hexToRgba(palette.panel, 0.45) : 'rgba(2,4,10,0.68)');
   fgCtx.fillStyle = vig;
   fgCtx.fillRect(0, 0, w, h);
 
-  fgCtx.fillStyle = 'rgba(5, 7, 13, 0.52)';
+  fgCtx.fillStyle = hexToRgba(palette.bg, palette.isLight ? 0.55 : 0.6);
   fgCtx.fillRect(w * 0.5 - 5, 0, 10, h);
   fgCtx.fillRect(0, h * 0.62 - 4, w, 8);
 }
@@ -63,12 +83,13 @@ function resize() {
   h = Math.max(200, Math.floor(window.innerHeight));
   canvas.width = bgCanvas.width = fgCanvas.width = w;
   canvas.height = bgCanvas.height = fgCanvas.height = h;
+  buildSprites();
   bokeh = Array.from({ length: 34 }, (_, i) => ({
     x: Math.random() * w,
     y: h * (0.28 + Math.random() * 0.65),
     r: Math.random() * 38 + 16,
     spIdx: i % sprites.length,
-    a: Math.random() * 0.24 + 0.08,
+    a: Math.random() * 0.24 + 0.10,
     ph: Math.random() * Math.PI * 2
   }));
   drops = Array.from({ length: 120 }, () => ({
@@ -88,7 +109,7 @@ function frame() {
   t += 0.032;
   ctx.drawImage(bgCanvas, 0, 0);
 
-  ctx.globalCompositeOperation = 'screen';
+  ctx.globalCompositeOperation = palette.isLight ? 'source-over' : 'screen';
   for (let i = 0; i < bokeh.length; i++) {
     const b = bokeh[i];
     ctx.globalAlpha = b.a * (0.72 + 0.28 * Math.sin(t * 2 + b.ph));
@@ -98,7 +119,7 @@ function frame() {
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
 
-  ctx.strokeStyle = 'rgba(200, 225, 255, 0.28)';
+  ctx.strokeStyle = hexToRgba(palette.text, 0.30);
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   for (let i = 0; i < drops.length; i++) {
@@ -120,6 +141,14 @@ function frame() {
     rafId = requestAnimationFrame(frame);
   }
 }
+
+window.__dwApplyTheme = function(next) {
+  if (!next) return;
+  palette = Object.assign({}, palette, next);
+  buildSprites();
+  buildStaticLayers();
+  frame();
+};
 
 window.addEventListener('driftwall:state', e => {
   if (!e.detail.paused && rafId === null) rafId = requestAnimationFrame(frame);

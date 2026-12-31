@@ -9,14 +9,39 @@ struct WallpaperSurfaceView: View {
     let isMuted: Bool
     let isThumbnail: Bool
     var maxFPS: Int = 30
+    var themePalette: AppThemePalette? = nil
     let reloadToken: Int
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(hex: adjustments.backdropHex)
+                Color(hex: effectiveBackdropHex)
 
                 gradedContent(size: geo.size)
+
+                // Harmonize bundled GIF presets into the active app theme palette when enabled
+                if kind == .gif, let palette = themePalette, palette.id != .obsidian {
+                    LinearGradient(
+                        colors: [palette.accent, palette.accentSecondary],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    .opacity(palette.isLight ? 0.42 : 0.52)
+                    .blendMode(.color)
+                    .allowsHitTesting(false)
+
+                    if palette.isLight {
+                        palette.bgCanvas
+                            .opacity(0.45)
+                            .blendMode(.screen)
+                            .allowsHitTesting(false)
+                    } else {
+                        palette.bgCanvas
+                            .opacity(0.24)
+                            .blendMode(.multiply)
+                            .allowsHitTesting(false)
+                    }
+                }
 
                 if adjustments.tintStrength > 0.005 {
                     Color(hex: adjustments.tintHex)
@@ -40,6 +65,13 @@ struct WallpaperSurfaceView: View {
             }
             .clipped()
         }
+    }
+
+    private var effectiveBackdropHex: String {
+        if let palette = themePalette, palette.id != .obsidian, adjustments.backdropHex == "#090B11" {
+            return palette.bgCanvasHex
+        }
+        return adjustments.backdropHex
     }
 
     /// Only attach GPU color/blur passes when values actually differ from neutral defaults.
@@ -82,6 +114,7 @@ struct WallpaperSurfaceView: View {
                 isMuted: isMuted,
                 isThumbnail: isThumbnail,
                 maxFPS: maxFPS,
+                themePalette: themePalette,
                 reloadToken: reloadToken
             )
             .id(itemID)

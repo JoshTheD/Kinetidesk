@@ -3,27 +3,46 @@ import SwiftUI
 struct CachedThumbnailView: View {
     let item: WallpaperItem
     let sourceURL: URL?
+    var themePalette: AppThemePalette? = nil
     @ObservedObject private var snapshotCache = WebSnapshotCache.shared
 
     var body: some View {
         ZStack {
-            Color(hex: item.adjustments.backdropHex)
+            Color(hex: (themePalette != nil && themePalette?.id != .obsidian && item.isBundledPreset)
+                  ? themePalette!.bgCanvasHex
+                  : item.adjustments.backdropHex)
 
             if let url = sourceURL {
                 switch item.kind {
                 case .gif:
-                    GIFNSView(
-                        url: url,
-                        adjustments: item.adjustments,
-                        isPaused: true,
-                        isThumbnail: true,
-                        maxFPS: 15
-                    )
+                    if item.isBundledPreset,
+                       let pal = themePalette,
+                       pal.id != .obsidian,
+                       let cg = GIFDecoder.shared.firstFrame(for: url) {
+                        let base = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                        let themed = ThemeRecolorCache.shared.recoloredThumbnail(base: base, key: "gif:\(item.source)", palette: pal)
+                        Image(nsImage: themed)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
+                    } else {
+                        GIFNSView(
+                            url: url,
+                            adjustments: item.adjustments,
+                            isPaused: true,
+                            isThumbnail: true,
+                            maxFPS: 15
+                        )
+                    }
                 case .web:
                     let _ = snapshotCache.version
-                    if let img = snapshotCache.bundledThumbnail(for: item, sourceURL: url)
+                    if let raw = snapshotCache.bundledThumbnail(for: item, sourceURL: url)
                         ?? snapshotCache.cachedThumbnail(for: url) {
-                        Image(nsImage: img)
+                        let displayed: NSImage = (item.isBundledPreset && themePalette != nil)
+                            ? ThemeRecolorCache.shared.recoloredThumbnail(base: raw, key: "web:\(item.source)", palette: themePalette!)
+                            : raw
+                        Image(nsImage: displayed)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -87,6 +106,7 @@ struct CachedThumbnailView: View {
 struct WallpaperCardView: View {
     let item: WallpaperItem
     let sourceURL: URL?
+    var themePalette: AppThemePalette? = nil
     let isSelected: Bool
     let isActive: Bool
     let onSelect: () -> Void
@@ -117,10 +137,11 @@ struct WallpaperCardView: View {
                                 isMuted: true,
                                 isThumbnail: false,
                                 maxFPS: 15,
+                                themePalette: item.isBundledPreset ? themePalette : nil,
                                 reloadToken: 0
                             )
                         } else {
-                            CachedThumbnailView(item: item, sourceURL: sourceURL)
+                            CachedThumbnailView(item: item, sourceURL: sourceURL, themePalette: themePalette)
                         }
 
                         // Subtle bottom readability gradient

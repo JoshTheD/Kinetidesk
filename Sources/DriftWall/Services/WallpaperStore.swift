@@ -32,7 +32,7 @@ final class WallpaperStore: ObservableObject {
 
         try? fileManager.createDirectory(at: mediaDirectoryURL, withIntermediateDirectories: true)
         load()
-        DWTheme.current = settings.themeID.palette
+        DWTheme.current = settings.activePalette
         if seedPresets {
             seedBuiltInPresetsIfNeeded()
         }
@@ -104,7 +104,7 @@ final class WallpaperStore: ObservableObject {
     }
 
     func saveSettings() {
-        DWTheme.current = settings.themeID.palette
+        DWTheme.current = settings.activePalette
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let data = try? encoder.encode(settings) {
@@ -381,6 +381,55 @@ final class WallpaperStore: ObservableObject {
             }
         }
         return ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
+    }
+
+    // MARK: - Custom Color Palettes
+
+    @discardableResult
+    func importCustomTheme(from fileURL: URL) throws -> CustomThemePalette {
+        let accessed = fileURL.startAccessingSecurityScopedResource()
+        defer { if accessed { fileURL.stopAccessingSecurityScopedResource() } }
+        let data = try Data(contentsOf: fileURL)
+        let fallback = fileURL.deletingPathExtension().lastPathComponent
+        let palette = try CustomThemePalette.parse(from: data, fallbackName: fallback)
+        settings.customThemes.append(palette)
+        settings.selectedCustomThemeID = palette.id
+        saveSettings()
+        showToast("Imported theme: \(palette.name)")
+        return palette
+    }
+
+    func saveCustomTheme(_ palette: CustomThemePalette, select: Bool = true) {
+        if let idx = settings.customThemes.firstIndex(where: { $0.id == palette.id }) {
+            settings.customThemes[idx] = palette
+        } else {
+            settings.customThemes.append(palette)
+        }
+        if select {
+            settings.selectedCustomThemeID = palette.id
+        }
+        saveSettings()
+        showToast("Saved theme: \(palette.name)")
+    }
+
+    func deleteCustomTheme(_ id: UUID) {
+        settings.customThemes.removeAll { $0.id == id }
+        if settings.selectedCustomThemeID == id {
+            settings.selectedCustomThemeID = nil
+        }
+        saveSettings()
+        showToast("Removed custom theme")
+    }
+
+    func selectBuiltInTheme(_ id: AppThemeID) {
+        settings.selectedCustomThemeID = nil
+        settings.themeID = id
+        saveSettings()
+    }
+
+    func selectCustomTheme(_ id: UUID) {
+        settings.selectedCustomThemeID = id
+        saveSettings()
     }
 
     func clearUnusedMediaFiles() {
