@@ -136,12 +136,15 @@ struct GalleryView: View {
                         emptyStateView
                     } else {
                         VStack(alignment: .leading, spacing: 10) {
-                            HStack {
+                            HStack(spacing: 8) {
                                 Text("\(items.count) Wallpaper\(items.count == 1 ? "" : "s")")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(DWTheme.textSecondary)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(DWTheme.textPrimary.opacity(0.88))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Capsule().fill(Color.white.opacity(0.06)))
                                 Spacer()
-                                Text("Click to adjust • Double-click to apply")
+                                Text("Click to adjust  •  Double-click to apply")
                                     .font(.system(size: 11))
                                     .foregroundColor(DWTheme.textMuted)
                             }
@@ -280,7 +283,14 @@ struct GalleryView: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(DWTheme.borderStrong, lineWidth: 1)
+                .stroke(
+                    LinearGradient(
+                        colors: [DWTheme.accent.opacity(0.32), DWTheme.borderStrong, DWTheme.accentSecondary.opacity(0.24)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
         )
     }
 

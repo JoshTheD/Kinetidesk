@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.2.0' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.2.1' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -46,6 +46,7 @@ function renderAll() {
   if (!selectedId && active) selectedId = active.id;
 
   // Status
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.2.1'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   $('btn-pause').textContent = s.globalPaused ? '▶' : '⏸';
@@ -616,6 +617,10 @@ function bindUI() {
   $('btn-pause').onclick = () => window.driftwall.togglePause();
   $('hero-pause').onclick = () => window.driftwall.togglePause();
   $('btn-mute').onclick = () => window.driftwall.toggleMute();
+  if ($('brand-version')) $('brand-version').onclick = async () => {
+    const r = await window.driftwall.checkUpdates(true);
+    showToast(r.available ? `Update v${r.info.version} available!` : (r.ok ? `Up to date (v${state.version})` : r.error));
+  };
   $('btn-next-wp').onclick = () => window.driftwall.rotateNext();
   $('hero-next').onclick = () => window.driftwall.rotateNext();
   $('btn-fps').onclick = () => {

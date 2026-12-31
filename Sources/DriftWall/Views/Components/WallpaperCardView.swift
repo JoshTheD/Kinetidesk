@@ -211,9 +211,14 @@ struct WallpaperCardView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(
-                    isSelected ? DWTheme.accent : (isActive ? DWTheme.success.opacity(0.6) : (isHovered ? DWTheme.borderStrong : DWTheme.border)),
-                    lineWidth: isSelected ? 1.8 : 1.0
+                    isSelected ? DWTheme.accent : (isActive ? DWTheme.success.opacity(0.72) : (isHovered ? DWTheme.borderStrong : DWTheme.border)),
+                    lineWidth: isSelected ? 1.8 : (isActive ? 1.3 : 1.0)
                 )
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.white.opacity(isHovered ? 0.08 : 0.0), lineWidth: 0.6)
+                .allowsHitTesting(false)
         )
         .scaleEffect(isHovered ? 1.012 : 1.0)
         .animation(.easeOut(duration: 0.14), value: isHovered)

@@ -28,14 +28,30 @@ struct SidebarView: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(DWTheme.accentGradient)
                         .frame(width: 34, height: 34)
+                        .shadow(color: DWTheme.accent.opacity(0.32), radius: 8, y: 2)
                     Image(systemName: "waveform.path.ecg.rectangle")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundColor(Color(hex: "#041019"))
                 }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("KinetiDesk")
-                        .font(.system(size: 15.5, weight: .bold))
-                        .foregroundColor(DWTheme.textPrimary)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("KinetiDesk")
+                            .font(.system(size: 15.5, weight: .bold))
+                            .foregroundColor(DWTheme.textPrimary)
+                        Button {
+                            updateManager.checkForUpdates(userInitiated: true)
+                        } label: {
+                            Text("v\(updateManager.currentVersion)")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundColor(DWTheme.accent)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(DWTheme.accent.opacity(0.14)))
+                                .overlay(Capsule().stroke(DWTheme.accent.opacity(0.3), lineWidth: 0.6))
+                        }
+                        .buttonStyle(.plain)
+                        .help("Click to check for updates")
+                    }
                     HStack(spacing: 5) {
                         Circle()
                             .fill(engine.isEffectivelyPaused ? DWTheme.warning : DWTheme.success)
