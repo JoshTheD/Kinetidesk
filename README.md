@@ -25,15 +25,15 @@ Go to the [Releases page](https://github.com/JoshTheD/driftwall/releases/latest)
 3. Launch **DriftWall** from the Start Menu or Desktop shortcut. It automatically attaches to the Windows desktop layer (`WorkerW`) behind your desktop icons and minimizes to the **system tray** when closed.
 
 ### Linux (`x64`, X11 / Desktop environments)
-1. Download **`DriftWall-v1.1.4-Linux-x64.AppImage`** (universal) or **`DriftWall-v1.1.4-Linux-x64.deb`** (Ubuntu/Debian).
+1. Download **`DriftWall-v1.1.4-Linux-x86_64.AppImage`** (universal) or **`DriftWall-v1.1.4-Linux-amd64.deb`** (Ubuntu/Debian).
 2. **AppImage:**
    ```bash
-   chmod +x DriftWall-v1.1.4-Linux-x64.AppImage
-   ./DriftWall-v1.1.4-Linux-x64.AppImage
+   chmod +x DriftWall-v1.1.4-Linux-x86_64.AppImage
+   ./DriftWall-v1.1.4-Linux-x86_64.AppImage
    ```
    **Debian/Ubuntu (`.deb`):**
    ```bash
-   sudo dpkg -i DriftWall-v1.1.4-Linux-x64.deb
+   sudo dpkg -i DriftWall-v1.1.4-Linux-amd64.deb
    driftwall-desktop
    ```
 3. DriftWall uses the native X11 `desktop` window layer and keeps running in the **system tray** when closed.
