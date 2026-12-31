@@ -373,6 +373,14 @@ private func runNewFeatureTests() {
     check("UpdateManager parses GitHub release JSON & zip asset",
           parsed != nil && parsed!.version == "1.2.0" && parsed!.assetName == "KinetiDesk-v1.2.0-macOS-arm64.zip")
 
+    // App Translocation redirect test
+    let translocated = URL(fileURLWithPath: "/private/var/folders/xx/yy/T/AppTranslocation/1234-5678/d/KinetiDesk.app")
+    let resolved = UpdateManager.resolveInstallTarget(currentBundleURL: translocated)
+    check("AppTranslocation redirects update install to writable Applications folder",
+          resolved.wasRelocated && resolved.targetURL.lastPathComponent == "KinetiDesk.app" &&
+          !resolved.targetURL.path.contains("/AppTranslocation/"),
+          "got \(resolved.targetURL.path)")
+
     // Community catalog JSON decoding
     let catalogURL = projectRootURL.appendingPathComponent("community/catalog.json")
     let catalogData = try? Data(contentsOf: catalogURL)

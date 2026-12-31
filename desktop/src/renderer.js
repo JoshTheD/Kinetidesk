@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.2.1' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.2.2' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -46,7 +46,7 @@ function renderAll() {
   if (!selectedId && active) selectedId = active.id;
 
   // Status
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.2.1'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.2.2'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   $('btn-pause').textContent = s.globalPaused ? '▶' : '⏸';

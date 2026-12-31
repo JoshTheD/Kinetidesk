@@ -45,7 +45,7 @@ final class UpdateManager: ObservableObject {
     }
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.2.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.2.2"
     }
 
     private func scheduleAutoChecks() {
@@ -261,14 +261,46 @@ final class UpdateManager: ObservableObject {
         downloader.start()
     }
 
+    /// Resolves a writable destination `.app` path for self-update.
+    /// When macOS launches a quarantined app from Downloads via App Translocation
+    /// (`/private/var/folders/.../T/AppTranslocation/<UUID>/d/KinetiDesk.app`),
+    /// that mount is read-only — redirect cleanly to `/Applications/KinetiDesk.app`
+    /// (or `~/Applications/KinetiDesk.app` if `/Applications` is not writable).
+    nonisolated static func resolveInstallTarget(currentBundleURL: URL, fileManager: FileManager = .default) -> (targetURL: URL, wasRelocated: Bool) {
+        let path = currentBundleURL.path
+        let parentURL = currentBundleURL.deletingLastPathComponent()
+        let isTranslocated = path.contains("/AppTranslocation/")
+        let isWritableParent = fileManager.isWritableFile(atPath: parentURL.path)
+
+        if !isTranslocated && isWritableParent {
+            return (currentBundleURL, false)
+        }
+
+        let systemApps = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        if fileManager.isWritableFile(atPath: systemApps.path) {
+            return (systemApps.appendingPathComponent("KinetiDesk.app", isDirectory: true), true)
+        }
+
+        let userApps = fileManager.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+        try? fileManager.createDirectory(at: userApps, withIntermediateDirectories: true)
+        return (userApps.appendingPathComponent("KinetiDesk.app", isDirectory: true), true)
+    }
+
     private func extractVerifyAndInstall(zipURL: URL, stagingDir: URL, version: String) {
-        let targetAppURL = Bundle.main.bundleURL
+        let currentBundleURL = Bundle.main.bundleURL
+        let resolution = Self.resolveInstallTarget(currentBundleURL: currentBundleURL)
+        let targetAppURL = resolution.targetURL
+        let wasRelocated = resolution.wasRelocated
         let pid = ProcessInfo.processInfo.processIdentifier
 
         Task.detached(priority: .userInitiated) {
             do {
-                let logURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-                    .appendingPathComponent("KinetiDesk/update.log")
+                let logDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+                    .appendingPathComponent("KinetiDesk", isDirectory: true)
+                if let logDir = logDir {
+                    try? FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
+                }
+                let logURL = logDir?.appendingPathComponent("update.log")
                     ?? FileManager.default.temporaryDirectory.appendingPathComponent("kinetidesk-update.log")
 
                 let unzip = Process()
@@ -309,12 +341,15 @@ final class UpdateManager: ObservableObject {
                 LOG='\(Self.shellEscape(logURL.path))'
                 exec >>"$LOG" 2>&1
                 echo "=== KinetiDesk update to v\(version) at $(date) ==="
+                echo "Current bundle: \(Self.shellEscape(currentBundleURL.path)) (relocated=\(wasRelocated))"
 
                 PID=\(pid)
                 SRC='\(Self.shellEscape(newAppURL.path))'
                 DST='\(Self.shellEscape(targetAppURL.path))'
+                DST_DIR="$(dirname "$DST")"
                 BAK="${DST}.bak"
                 STAGE='\(Self.shellEscape(stagingDir.path))'
+                FALLBACK='\(Self.shellEscape(currentBundleURL.path))'
 
                 WAIT_COUNT=0
                 while kill -0 "$PID" 2>/dev/null; do
@@ -332,10 +367,13 @@ final class UpdateManager: ObservableObject {
                     fi
                 done
 
+                mkdir -p "$DST_DIR" 2>/dev/null || true
                 rm -rf "$BAK"
                 if [ -d "$DST" ]; then
                     if ! mv "$DST" "$BAK"; then
                         echo "ERROR: could not move $DST to $BAK"
+                        /usr/bin/open -n "$FALLBACK" 2>/dev/null || true
+                        rm -rf "$STAGE"
                         exit 1
                     fi
                 fi
@@ -349,7 +387,7 @@ final class UpdateManager: ObservableObject {
                     echo "ERROR: ditto failed, rolling back"
                     rm -rf "$DST"
                     [ -d "$BAK" ] && mv "$BAK" "$DST"
-                    /usr/bin/open -n "$DST"
+                    /usr/bin/open -n "$DST" 2>/dev/null || /usr/bin/open -n "$FALLBACK" 2>/dev/null || true
                 fi
                 rm -rf "$STAGE"
                 """
@@ -369,7 +407,9 @@ final class UpdateManager: ObservableObject {
                 launcher.waitUntilExit()
 
                 await MainActor.run { [weak self] in
-                    self?.statusMessage = "Installing v\(version) & relaunching…"
+                    self?.statusMessage = wasRelocated
+                        ? "Installing v\(version) into \(targetAppURL.deletingLastPathComponent().path) & relaunching…"
+                        : "Installing v\(version) & relaunching…"
                     // Close the modal UpdateSheet and any attached sheets first so macOS never blocks terminate().
                     self?.showingUpdateSheet = false
                     for window in NSApp.windows {
