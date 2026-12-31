@@ -609,7 +609,7 @@ function bindUI() {
   $('comm-search').oninput = () => renderCommunity();
   $('btn-comm-sync').onclick = () => syncCommunity();
   $('btn-comm-share').onclick = () => {
-    const url = 'https://github.com/JoshTheD/driftwall/issues/new?labels=community-wallpaper&title=%5BCommunity%5D+';
+    const url = 'https://github.com/JoshTheD/Kinetidesk/issues/new?labels=community-wallpaper&title=%5BCommunity%5D+';
     window.driftwall.openExternal(url);
   };
 

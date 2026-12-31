@@ -27,7 +27,7 @@ final class UpdateManager: ObservableObject {
     @Published var showingUpdateSheet = false
 
     let repoOwner = "JoshTheD"
-    let repoName = "driftwall"
+    let repoName = "Kinetidesk"
 
     private let store: WallpaperStore
     private var periodicTimer: Timer?

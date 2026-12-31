@@ -161,7 +161,7 @@ final class CommunityService: ObservableObject {
     // MARK: - Publishing
 
     func buildGitHubIssueURL(title: String, author: String, description: String, tags: [String], gifURLOrPlaceholder: String) -> URL? {
-        var components = URLComponents(string: "https://github.com/JoshTheD/driftwall/issues/new")!
+        var components = URLComponents(string: "https://github.com/JoshTheD/Kinetidesk/issues/new")!
         let body = """
         ### Wallpaper Title
         \(title)
@@ -186,14 +186,14 @@ final class CommunityService: ObservableObject {
         return components.url
     }
 
-    /// Direct upload to JoshTheD/driftwall (or custom fork) via GitHub Contents API using a user-provided PAT.
+    /// Direct upload to JoshTheD/Kinetidesk (or custom fork) via GitHub Contents API using a user-provided PAT.
     func publishDirectlyToGitHub(
         gifFileURL: URL,
         title: String,
         author: String,
         description: String,
         tags: [String],
-        repo: String = "JoshTheD/driftwall",
+        repo: String = "JoshTheD/Kinetidesk",
         token: String
     ) async throws -> CommunityWallpaper {
         let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)

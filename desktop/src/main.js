@@ -7,7 +7,7 @@ const https = require('https');
 const http = require('http');
 
 const REPO_OWNER = 'JoshTheD';
-const REPO_NAME = 'driftwall';
+const REPO_NAME = 'Kinetidesk';
 const DEFAULT_COMMUNITY_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/community/catalog.json`;
 const ALL_DISPLAYS_KEY = 'ALL';
 
@@ -113,6 +113,9 @@ function loadData() {
   try {
     if (fs.existsSync(settingsFile())) {
       settings = { ...defaultSettings(), ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) };
+      if (settings.communityCatalogURL && settings.communityCatalogURL.includes('JoshTheD/driftwall/')) {
+        settings.communityCatalogURL = settings.communityCatalogURL.replace('JoshTheD/driftwall/', 'JoshTheD/Kinetidesk/');
+      }
     }
   } catch { settings = defaultSettings(); }
 

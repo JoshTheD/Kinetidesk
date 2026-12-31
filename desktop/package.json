@@ -4,11 +4,11 @@
   "description": "KinetiDesk live wallpaper studio for Windows and Linux — animated GIFs and live web pages inspired by Wallpaper Engine.",
   "main": "src/main.js",
   "author": "JoshTheD <JoshTheD@users.noreply.github.com>",
-  "homepage": "https://github.com/JoshTheD/driftwall",
+  "homepage": "https://github.com/JoshTheD/Kinetidesk",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/JoshTheD/driftwall.git"
+    "url": "https://github.com/JoshTheD/Kinetidesk.git"
   },
   "scripts": {
     "start": "electron .",

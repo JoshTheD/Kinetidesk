@@ -4,7 +4,7 @@ A native macOS live wallpaper studio inspired by **Wallpaper Engine**. Display a
 
 ## Easy Install (Recommended)
 
-Go to the [Releases page](https://github.com/JoshTheD/driftwall/releases/latest) and download the build for your operating system:
+Go to the [Releases page](https://github.com/JoshTheD/Kinetidesk/releases/latest) and download the build for your operating system:
 
 ### macOS (Apple Silicon `arm64`, macOS 14+)
 1. Download **`KinetiDesk-v1.2.0-macOS-arm64.zip`**.
@@ -70,8 +70,8 @@ Requires macOS 14.0+ and Xcode (or Xcode Command Line Tools).
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/JoshTheD/driftwall.git
-cd driftwall
+git clone https://github.com/JoshTheD/Kinetidesk.git
+cd Kinetidesk
 
 # 2. Build and sign KinetiDesk.app
 chmod +x build_app.sh

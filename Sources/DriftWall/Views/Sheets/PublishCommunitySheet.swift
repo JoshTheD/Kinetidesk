@@ -13,7 +13,7 @@ struct PublishCommunitySheet: View {
     @State private var descriptionText: String = ""
     @State private var tagsText: String = "community, gif"
     @State private var publishMode: Int = 0 // 0 = GitHub Issue (zero-token), 1 = Direct API Push
-    @State private var repoSlug: String = "JoshTheD/driftwall"
+    @State private var repoSlug: String = "JoshTheD/Kinetidesk"
     @State private var githubToken: String = ""
     @State private var isPublishing: Bool = false
     @State private var statusMessage: String?
@@ -94,12 +94,12 @@ struct PublishCommunitySheet: View {
                     .labelsHidden()
 
                     if publishMode == 0 {
-                        Text("Opens a pre-filled submission on JoshTheD/driftwall and reveals your GIF in Finder so you can drag & drop it into the issue. Once merged/approved by the sync Action, it appears automatically for all users!")
+                        Text("Opens a pre-filled submission on JoshTheD/Kinetidesk and reveals your GIF in Finder so you can drag & drop it into the issue. Once merged/approved by the sync Action, it appears automatically for all users!")
                             .font(.system(size: 11))
                             .foregroundColor(DWTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        field("Repository", placeholder: "JoshTheD/driftwall", text: $repoSlug)
+                        field("Repository", placeholder: "JoshTheD/Kinetidesk", text: $repoSlug)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Personal Access Token (repo scope, never saved to disk)")
                                 .font(.system(size: 10.5, weight: .medium))

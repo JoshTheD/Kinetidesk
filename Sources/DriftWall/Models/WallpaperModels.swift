@@ -292,7 +292,7 @@ struct AppSettings: Codable, Equatable {
     var keepRunningInMenuBar: Bool = true
     var autoCheckUpdates: Bool = true
     var skippedUpdateVersion: String? = nil
-    var communityCatalogURL: String = "https://raw.githubusercontent.com/JoshTheD/driftwall/main/community/catalog.json"
+    var communityCatalogURL: String = "https://raw.githubusercontent.com/JoshTheD/Kinetidesk/main/community/catalog.json"
     var authorName: String = ""
     var activeWallpaperByDisplay: [String: UUID] = [:]
     var lastSelectedDisplayKey: String = "ALL"
@@ -320,7 +320,10 @@ struct AppSettings: Codable, Equatable {
         autoCheckUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
         skippedUpdateVersion = try c.decodeIfPresent(String.self, forKey: .skippedUpdateVersion)
         communityCatalogURL = try c.decodeIfPresent(String.self, forKey: .communityCatalogURL)
-            ?? "https://raw.githubusercontent.com/JoshTheD/driftwall/main/community/catalog.json"
+            ?? "https://raw.githubusercontent.com/JoshTheD/Kinetidesk/main/community/catalog.json"
+        if communityCatalogURL.contains("JoshTheD/driftwall/") {
+            communityCatalogURL = communityCatalogURL.replacingOccurrences(of: "JoshTheD/driftwall/", with: "JoshTheD/Kinetidesk/")
+        }
         authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? ""
         activeWallpaperByDisplay = try c.decodeIfPresent([String: UUID].self, forKey: .activeWallpaperByDisplay) ?? [:]
         lastSelectedDisplayKey = try c.decodeIfPresent(String.self, forKey: .lastSelectedDisplayKey) ?? "ALL"

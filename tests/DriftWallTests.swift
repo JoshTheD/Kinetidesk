@@ -358,7 +358,7 @@ private func runNewFeatureTests() {
       "tag_name": "v1.2.0",
       "name": "KinetiDesk v1.2.0",
       "body": "Studio + Community + Updates",
-      "html_url": "https://github.com/JoshTheD/driftwall/releases/tag/v1.2.0",
+      "html_url": "https://github.com/JoshTheD/Kinetidesk/releases/tag/v1.2.0",
       "published_at": "2026-12-30T21:00:00Z",
       "assets": [
         {
