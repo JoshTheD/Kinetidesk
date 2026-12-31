@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.0' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.1' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -67,13 +67,10 @@ function renderAll() {
 
   // Theme & Status
   applyActiveTheme();
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.0'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.1'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
-  $('btn-pause').textContent = s.globalPaused ? '▶' : '⏸';
-  $('btn-mute').textContent = s.globalMuted ? '🔇' : '🔊';
-  const fpsMap = { eco: '15 FPS', balanced: '30 FPS', smooth: '60 FPS' };
-  $('btn-fps').textContent = fpsMap[s.performanceProfile] || '30 FPS';
+  renderSidebarWidgets();
   $('chk-mirror').checked = s.mirrorAllDisplays !== false;
   $('chk-rotate').checked = Boolean(s.rotationEnabled);
   $('rotation-hint').textContent = s.rotationEnabled
@@ -613,6 +610,175 @@ function switchSection(target) {
 
 // MARK: - Wire Controls
 
+const DEFAULT_WIDGETS = ['playPause', 'mute'];
+const WIDGET_DEFS = [
+  { id: 'playPause', label: 'Play / Pause' },
+  { id: 'mute', label: 'Mute Audio' },
+  { id: 'fps', label: 'Refresh Rate (FPS)' },
+  { id: 'next', label: 'Next Wallpaper' },
+  { id: 'theme', label: 'Cycle Theme' },
+  { id: 'syncTheme', label: 'Sync Presets to Theme' },
+  { id: 'rotation', label: 'Playlist Cycle' },
+  { id: 'enable', label: 'Enable / Disable Wallpaper' },
+  { id: 'checkUpdate', label: 'Check for Updates' }
+];
+const BUILTIN_THEME_ORDER = ['obsidian', 'catppuccinMocha', 'catppuccinMacchiato', 'catppuccinFrappe', 'catppuccinLatte', 'gruvboxDark', 'nord', 'tokyoNight', 'dracula', 'rosePine'];
+
+function activeWidgets() {
+  const raw = Array.isArray(state.settings.sidebarWidgets) ? state.settings.sidebarWidgets : DEFAULT_WIDGETS;
+  const known = new Set(WIDGET_DEFS.map(w => w.id));
+  const seen = new Set();
+  return raw.filter(id => known.has(id) && !seen.has(id) && seen.add(id));
+}
+
+function renderSidebarWidgets() {
+  const host = $('sidebar-widgets');
+  if (!host) return;
+  const s = state.settings || {};
+  const fpsMap = { eco: '15 FPS', balanced: '30 FPS', smooth: '60 FPS' };
+  const list = activeWidgets();
+  host.innerHTML = '';
+
+  for (const id of list) {
+    const b = document.createElement('button');
+    b.className = 'widget-btn';
+    if (id === 'playPause') {
+      b.textContent = s.globalPaused ? '▶' : '⏸';
+      b.title = s.globalPaused ? 'Resume Playback' : 'Pause Playback';
+      if (s.globalPaused) b.classList.add('active');
+      b.onclick = () => window.driftwall.togglePause();
+    } else if (id === 'mute') {
+      b.textContent = s.globalMuted ? '🔇' : '🔊';
+      b.title = s.globalMuted ? 'Unmute Audio' : 'Mute Audio';
+      b.onclick = () => window.driftwall.toggleMute();
+    } else if (id === 'fps') {
+      b.classList.add('fps');
+      b.textContent = fpsMap[s.performanceProfile] || '30 FPS';
+      b.title = 'Refresh Rate — Click to cycle';
+      b.onclick = () => {
+        const order = ['eco', 'balanced', 'smooth'];
+        const next = order[(order.indexOf(s.performanceProfile || 'balanced') + 1) % order.length];
+        window.driftwall.saveSettings({ performanceProfile: next });
+        showToast(`Refresh Rate: ${fpsMap[next]}`);
+      };
+    } else if (id === 'next') {
+      b.textContent = '⏭';
+      b.title = 'Next Wallpaper';
+      b.onclick = () => window.driftwall.rotateNext();
+    } else if (id === 'theme') {
+      b.textContent = '🎨';
+      b.title = 'Cycle Theme';
+      b.onclick = () => {
+        const cur = s.selectedCustomThemeID ? -1 : BUILTIN_THEME_ORDER.indexOf(s.themeID || 'obsidian');
+        const next = BUILTIN_THEME_ORDER[(cur + 1) % BUILTIN_THEME_ORDER.length];
+        window.driftwall.saveSettings({ themeID: next, selectedCustomThemeID: null });
+        showToast(`Theme: ${next}`);
+      };
+    } else if (id === 'syncTheme') {
+      b.textContent = '✨';
+      b.title = 'Toggle Preset Theme Sync';
+      if (s.syncPresetsToTheme !== false) b.classList.add('active');
+      b.onclick = () => window.driftwall.saveSettings({ syncPresetsToTheme: s.syncPresetsToTheme === false });
+    } else if (id === 'rotation') {
+      b.textContent = '🔁';
+      b.title = 'Toggle Playlist Cycle';
+      if (s.rotationEnabled) b.classList.add('active');
+      b.onclick = () => window.driftwall.saveSettings({ rotationEnabled: !s.rotationEnabled });
+    } else if (id === 'enable') {
+      b.textContent = '⏻';
+      b.title = s.isWallpaperEnabled !== false ? 'Disable Wallpaper' : 'Enable Wallpaper';
+      if (s.isWallpaperEnabled !== false) b.classList.add('active');
+      b.onclick = () => window.driftwall.saveSettings({ isWallpaperEnabled: s.isWallpaperEnabled === false });
+    } else if (id === 'checkUpdate') {
+      b.textContent = '↻';
+      b.title = 'Check for Updates';
+      b.onclick = async () => {
+        const r = await window.driftwall.checkUpdates(true);
+        showToast(r.available ? `Update v${r.info.version} available!` : (r.ok ? `Up to date (v${state.version})` : r.error));
+      };
+    }
+    host.appendChild(b);
+  }
+
+  const addBtn = document.createElement('button');
+  addBtn.className = 'widget-btn add';
+  addBtn.textContent = '+';
+  addBtn.title = 'Customize sidebar widgets';
+  addBtn.onclick = openWidgetCustomizer;
+  host.appendChild(addBtn);
+}
+
+function openWidgetCustomizer() {
+  const renderModal = (close) => {
+    const active = activeWidgets();
+    const inactive = WIDGET_DEFS.filter(w => !active.includes(w.id));
+    const activeRows = active.map((id, i) => {
+      const def = WIDGET_DEFS.find(w => w.id === id);
+      return `<div class="widget-row">
+        <span>${escapeHTML(def ? def.label : id)}</span>
+        <div class="spacer"></div>
+        <button class="mini-btn" data-mv="${id}:-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="mini-btn" data-mv="${id}:1" ${i === active.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="mini-btn" data-rm="${id}">−</button>
+      </div>`;
+    }).join('');
+    const availRows = inactive.map(w => `<div class="widget-row">
+      <span class="muted">${escapeHTML(w.label)}</span>
+      <div class="spacer"></div>
+      <button class="mini-btn" data-add="${w.id}">+</button>
+    </div>`).join('');
+
+    $('modal-content').innerHTML = `
+      <h3>Sidebar Widgets</h3>
+      <p class="muted small">Settings always stays pinned on the right. Your layout is saved across updates.</p>
+      <div class="nav-label">ACTIVE</div>
+      <div style="display:flex;flex-direction:column;gap:5px">${activeRows || '<div class="muted small">No widgets active.</div>'}</div>
+      ${inactive.length ? `<div class="nav-label" style="margin-top:10px">AVAILABLE</div><div style="display:flex;flex-direction:column;gap:5px">${availRows}</div>` : ''}
+      <div class="row" style="margin-top:12px">
+        <button class="btn secondary" id="w-reset">Reset Default</button>
+        <div class="spacer"></div>
+        <button class="btn primary" id="w-done">Done</button>
+      </div>`;
+    $('w-done').onclick = close;
+    $('w-reset').onclick = async () => {
+      await window.driftwall.saveSettings({ sidebarWidgets: [...DEFAULT_WIDGETS] });
+      state.settings.sidebarWidgets = [...DEFAULT_WIDGETS];
+      renderModal(close);
+    };
+    $('modal-content').querySelectorAll('[data-add]').forEach(el => {
+      el.onclick = async () => {
+        const next = [...active, el.dataset.add];
+        await window.driftwall.saveSettings({ sidebarWidgets: next });
+        state.settings.sidebarWidgets = next;
+        renderModal(close);
+      };
+    });
+    $('modal-content').querySelectorAll('[data-rm]').forEach(el => {
+      el.onclick = async () => {
+        const next = active.filter(id => id !== el.dataset.rm);
+        await window.driftwall.saveSettings({ sidebarWidgets: next });
+        state.settings.sidebarWidgets = next;
+        renderModal(close);
+      };
+    });
+    $('modal-content').querySelectorAll('[data-mv]').forEach(el => {
+      el.onclick = async () => {
+        const [id, delta] = el.dataset.mv.split(':');
+        const next = [...active];
+        const i = next.indexOf(id);
+        const j = i + Number(delta);
+        if (i >= 0 && j >= 0 && j < next.length) {
+          [next[i], next[j]] = [next[j], next[i]];
+          await window.driftwall.saveSettings({ sidebarWidgets: next });
+          state.settings.sidebarWidgets = next;
+          renderModal(close);
+        }
+      };
+    });
+  };
+  showModal('<h3>Sidebar Widgets</h3>', renderModal);
+}
+
 function bindUI() {
   document.querySelectorAll('.nav-item[data-section]').forEach(b => b.onclick = () => switchSection(b.dataset.section));
   document.querySelectorAll('.nav-item[data-filter]').forEach(b => b.onclick = () => {
@@ -635,21 +801,13 @@ function bindUI() {
     window.driftwall.openExternal(url);
   };
 
-  $('btn-pause').onclick = () => window.driftwall.togglePause();
   $('hero-pause').onclick = () => window.driftwall.togglePause();
-  $('btn-mute').onclick = () => window.driftwall.toggleMute();
   if ($('brand-version')) $('brand-version').onclick = async () => {
     const r = await window.driftwall.checkUpdates(true);
     showToast(r.available ? `Update v${r.info.version} available!` : (r.ok ? `Up to date (v${state.version})` : r.error));
   };
   $('btn-next-wp').onclick = () => window.driftwall.rotateNext();
   $('hero-next').onclick = () => window.driftwall.rotateNext();
-  $('btn-fps').onclick = () => {
-    const order = ['eco', 'balanced', 'smooth'];
-    const next = order[(order.indexOf(state.settings.performanceProfile || 'balanced') + 1) % order.length];
-    window.driftwall.saveSettings({ performanceProfile: next });
-    showToast(`Performance: ${next === 'eco' ? '15 FPS' : next === 'smooth' ? '60 FPS' : '30 FPS'}`);
-  };
   $('chk-mirror').onchange = (e) => window.driftwall.saveSettings({ mirrorAllDisplays: e.target.checked });
   $('chk-rotate').onchange = (e) => window.driftwall.saveSettings({ rotationEnabled: e.target.checked });
 

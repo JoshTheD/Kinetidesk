@@ -138,6 +138,21 @@ struct SettingsSheet: View {
                     }
 
                     settingsCard {
+                        HStack {
+                            DWSectionHeader(title: "Sidebar Widgets", icon: "square.grid.2x2")
+                            Spacer()
+                            Button("Reset Default") {
+                                store.resetSidebarWidgets()
+                            }
+                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                        }
+                        Text("Customize the quick widgets in the bottom-left dock. Settings always stays pinned on the right, and your layout persists across updates.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(DWTheme.textSecondary)
+                        SidebarWidgetEditorList(store: store)
+                    }
+
+                    settingsCard {
                         DWSectionHeader(title: "Desktop Engine", icon: "desktopcomputer")
                         DWToggleRow(
                             title: "Live Wallpaper Enabled",

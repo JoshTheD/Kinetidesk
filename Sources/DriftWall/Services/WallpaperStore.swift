@@ -432,6 +432,31 @@ final class WallpaperStore: ObservableObject {
         saveSettings()
     }
 
+    // MARK: - Sidebar Quick Widgets
+
+    func toggleSidebarWidget(_ id: SidebarWidgetID) {
+        if let idx = settings.sidebarWidgets.firstIndex(of: id) {
+            settings.sidebarWidgets.remove(at: idx)
+        } else {
+            settings.sidebarWidgets.append(id)
+        }
+        saveSettings()
+    }
+
+    func moveSidebarWidget(_ id: SidebarWidgetID, offset: Int) {
+        guard let idx = settings.sidebarWidgets.firstIndex(of: id) else { return }
+        let target = idx + offset
+        guard settings.sidebarWidgets.indices.contains(target) else { return }
+        settings.sidebarWidgets.swapAt(idx, target)
+        saveSettings()
+    }
+
+    func resetSidebarWidgets() {
+        settings.sidebarWidgets = SidebarWidgetID.defaultWidgets
+        saveSettings()
+        showToast("Sidebar widgets reset to default")
+    }
+
     func clearUnusedMediaFiles() {
         let used = Set(items.filter { !$0.isBundledPreset && $0.isLocalFile }.map { $0.source })
         guard let files = try? fileManager.contentsOfDirectory(at: mediaDirectoryURL, includingPropertiesForKeys: nil) else { return }

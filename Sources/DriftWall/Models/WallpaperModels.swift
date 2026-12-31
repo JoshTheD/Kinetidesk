@@ -115,6 +115,54 @@ enum AppSection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum SidebarWidgetID: String, Codable, CaseIterable, Identifiable {
+    case playPause
+    case mute
+    case fps
+    case next
+    case theme
+    case syncTheme
+    case rotation
+    case enable
+    case fullscreenPause
+    case checkUpdate
+
+    var id: String { rawValue }
+
+    /// Default bottom-left widgets. Refresh rate (`fps`) is intentionally excluded by default.
+    static let defaultWidgets: [SidebarWidgetID] = [.playPause, .mute]
+
+    var title: String {
+        switch self {
+        case .playPause: return "Play / Pause"
+        case .mute: return "Mute Audio"
+        case .fps: return "Refresh Rate (FPS)"
+        case .next: return "Next Wallpaper"
+        case .theme: return "Cycle Theme"
+        case .syncTheme: return "Sync Presets to Theme"
+        case .rotation: return "Playlist Cycle"
+        case .enable: return "Enable / Disable Wallpaper"
+        case .fullscreenPause: return "Pause on Fullscreen"
+        case .checkUpdate: return "Check for Updates"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .playPause: return "playpause.fill"
+        case .mute: return "speaker.wave.2.fill"
+        case .fps: return "speedometer"
+        case .next: return "forward.end.fill"
+        case .theme: return "paintpalette.fill"
+        case .syncTheme: return "sparkles"
+        case .rotation: return "repeat"
+        case .enable: return "power"
+        case .fullscreenPause: return "macwindow.on.rectangle"
+        case .checkUpdate: return "arrow.triangle.2.circlepath"
+        }
+    }
+}
+
 enum InspectorTab: String, CaseIterable, Identifiable {
     case adjust
     case visuals
@@ -298,6 +346,7 @@ struct AppSettings: Codable, Equatable {
     var selectedCustomThemeID: UUID? = nil
     var customThemes: [CustomThemePalette] = []
     var syncPresetsToTheme: Bool = true
+    var sidebarWidgets: [SidebarWidgetID] = SidebarWidgetID.defaultWidgets
     var activeWallpaperByDisplay: [String: UUID] = [:]
 
     var activePalette: AppThemePalette {
@@ -341,6 +390,12 @@ struct AppSettings: Codable, Equatable {
         selectedCustomThemeID = try c.decodeIfPresent(UUID.self, forKey: .selectedCustomThemeID)
         customThemes = try c.decodeIfPresent([CustomThemePalette].self, forKey: .customThemes) ?? []
         syncPresetsToTheme = try c.decodeIfPresent(Bool.self, forKey: .syncPresetsToTheme) ?? true
+        if let rawWidgets = try c.decodeIfPresent([String].self, forKey: .sidebarWidgets) {
+            var seen = Set<SidebarWidgetID>()
+            sidebarWidgets = rawWidgets.compactMap { SidebarWidgetID(rawValue: $0) }.filter { seen.insert($0).inserted }
+        } else {
+            sidebarWidgets = SidebarWidgetID.defaultWidgets
+        }
         activeWallpaperByDisplay = try c.decodeIfPresent([String: UUID].self, forKey: .activeWallpaperByDisplay) ?? [:]
         lastSelectedDisplayKey = try c.decodeIfPresent(String.self, forKey: .lastSelectedDisplayKey) ?? "ALL"
     }

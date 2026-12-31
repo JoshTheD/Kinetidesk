@@ -546,6 +546,37 @@ private func runNewFeatureTests() {
     } else {
         check("ThemeRecolorCache aurora_drift.png available", false)
     }
+
+    // Sidebar widgets: default excludes FPS, persists custom order & empty list, tolerates unknown IDs
+    check("Default sidebar widgets exclude fps toggle",
+          SidebarWidgetID.defaultWidgets == [.playPause, .mute] &&
+          !SidebarWidgetID.defaultWidgets.contains(.fps))
+
+    let legacySettingsJSON = ##"{"themeID": "nord"}"##.data(using: .utf8)!
+    let legacySettings = try? JSONDecoder().decode(AppSettings.self, from: legacySettingsJSON)
+    check("Legacy settings without sidebarWidgets fall back to defaults without fps",
+          legacySettings?.sidebarWidgets == [.playPause, .mute])
+
+    let unknownWidgetJSON = ##"{"sidebarWidgets": ["fps", "removedWidgetFromFuture", "next", "fps"]}"##.data(using: .utf8)!
+    let unknownParsed = try? JSONDecoder().decode(AppSettings.self, from: unknownWidgetJSON)
+    check("Settings tolerate unknown & duplicate widget IDs",
+          unknownParsed?.sidebarWidgets == [.fps, .next])
+
+    let widgetStoreDir = makeTempDir("Widgets")
+    defer { try? FileManager.default.removeItem(at: widgetStoreDir) }
+    let wStore = WallpaperStore(baseDirectoryURL: widgetStoreDir, seedPresets: false)
+    wStore.toggleSidebarWidget(.fps)
+    wStore.moveSidebarWidget(.fps, offset: -1)
+    let wReloaded = WallpaperStore(baseDirectoryURL: widgetStoreDir, seedPresets: false)
+    check("Sidebar widget order persists across reload/updates",
+          wReloaded.settings.sidebarWidgets == [.playPause, .fps, .mute])
+
+    wReloaded.toggleSidebarWidget(.playPause)
+    wReloaded.toggleSidebarWidget(.fps)
+    wReloaded.toggleSidebarWidget(.mute)
+    let wEmpty = WallpaperStore(baseDirectoryURL: widgetStoreDir, seedPresets: false)
+    check("Intentionally empty sidebar widget config persists",
+          wEmpty.settings.sidebarWidgets.isEmpty)
 }
 
 @main

@@ -99,6 +99,7 @@ function defaultSettings() {
     selectedCustomThemeID: null,
     customThemes: [],
     syncPresetsToTheme: true,
+    sidebarWidgets: ['playPause', 'mute'],
     activeWallpaperByDisplay: {},
     lastSelectedDisplayKey: ALL_DISPLAYS_KEY
   };

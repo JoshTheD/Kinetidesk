@@ -254,56 +254,13 @@ struct SidebarView: View {
 
             Divider().background(DWTheme.border)
 
-            // Bottom Engine Bar
-            HStack(spacing: 8) {
-                Button {
-                    engine.toggleGlobalPause()
-                } label: {
-                    Image(systemName: store.settings.globalPaused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                .help(store.settings.globalPaused ? "Resume Playback" : "Pause Playback")
-
-                Button {
-                    engine.toggleGlobalMute()
-                } label: {
-                    Image(systemName: store.settings.globalMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                .help(store.settings.globalMuted ? "Unmute Audio" : "Mute Audio")
-
-                Button {
-                    let all = PerformanceProfile.allCases
-                    if let idx = all.firstIndex(of: store.settings.performanceProfile) {
-                        store.settings.performanceProfile = all[(idx + 1) % all.count]
-                        store.saveSettings()
-                        store.showToast("Performance: \(store.settings.performanceProfile.label)")
-                    }
-                } label: {
-                    Text(store.settings.performanceProfile.shortLabel)
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(DWTheme.accent)
-                }
-                .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                .help("Cycle FPS cap (15 / 30 / 60 FPS)")
-
-                Spacer()
-
-                Button {
-                    showingSettings = true
-                } label: {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 12))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                .help("Settings")
-            }
-            .padding(12)
+            // Customizable Bottom Quick-Widget Dock (Settings stays pinned on the right)
+            SidebarWidgetDock(
+                store: store,
+                engine: engine,
+                updateManager: updateManager,
+                showingSettings: $showingSettings
+            )
         }
         .background(DWTheme.bgPanel)
     }
