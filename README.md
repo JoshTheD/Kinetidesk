@@ -1,6 +1,6 @@
 # KinetiDesk
 
-A native macOS live wallpaper studio inspired by **Wallpaper Engine**. Display animated GIFs and live interactive web pages behind your desktop icons, with real-time adjustments directly in the app's homepage.
+A cross-platform live wallpaper studio for **macOS, Windows, and Linux** inspired by **Wallpaper Engine** — native Swift/SwiftUI/AppKit on macOS, and Electron on Windows and Linux. Display animated GIFs and live interactive web pages behind your desktop icons, with real-time adjustments directly in the app's homepage.
 
 ## Easy Install (Recommended)
 
@@ -44,20 +44,22 @@ Go to the [Releases page](https://github.com/JoshTheD/Kinetidesk/releases/latest
 
 ## Features
 
-- **Animated GIF Wallpapers** — Smooth `ImageIO` / `CALayer` playback with adjustable speed (`0.1×`–`3.0×`), fit mode (`Fill`, `Fit`, `Stretch`, `Center`), zoom, X/Y offset, flip H/V, and backdrop color.
-- **Live Website & HTML5 Wallpapers** — `WKWebView` engine supporting remote URLs, dashboards, WebGL shaders, and local `.html` files with:
+- **Animated GIF Wallpapers** — Smooth `ImageIO` / `CALayer` playback on macOS (and native rendering on Windows/Linux) with adjustable speed (`0.1×`–`3.0×`), fit mode (`Fill`, `Fit`, `Stretch`, `Center`), zoom, X/Y offset, flip H/V, and backdrop color.
+- **Live Website & HTML5 Wallpapers** — `WKWebView` (macOS) and Chromium `<webview>` (Windows/Linux) engine supporting remote URLs, dashboards, WebGL shaders, and local `.html` files with:
   - Interactive Desktop Mode (toggle click-through vs. clickable desktop)
   - Page zoom, X/Y scroll & shift controls
   - Hide scrollbars, mute page audio, mobile user-agent toggle
   - Auto-refresh interval (`30s`–`1h`)
   - Live custom CSS & JavaScript injection
 - **Visual Grading** — Real-time Brightness, Contrast, Saturation, Hue Shift, Blur, Opacity, Vignette, and Color Tint overlay synced live between preview and desktop.
-- **Wallpaper Engine–Inspired Studio UI** — Dark 3-pane layout with library sidebar, hero active strip, searchable/sortable 16:10 gallery grid, drag-and-drop import (`.gif` / `.html`), and collapsible right-hand inspector.
-- **Multi-Display & Smart Playback** — Mirror or assign independent wallpapers per monitor, auto-pause on fullscreen apps / Low Power Mode / battery, playlist auto-rotation with shuffle, and a Menu Bar Extra.
+- **10 Built-in Themes & Custom Color Palettes** — Switch live between Obsidian, all 4 Catppuccin flavors (*Mocha*, *Macchiato*, *Frappé*, *Latte*), *Gruvbox Dark*, *Nord*, *Tokyo Night*, *Dracula*, and *Rosé Pine*, or upload your own JSON color palette. Pre-designed wallpaper backgrounds and thumbnails automatically adapt to your active palette across macOS, Windows, and Linux.
+- **Customizable Sidebar Quick Widgets** — Personalize the bottom-left quick dock (Play/Pause, Mute, Refresh Rate/FPS, Next Wallpaper, Cycle Theme, Sync Presets, Playlist Cycle, Power, Check Updates, and Pause on Fullscreen on macOS). The **Settings** button stays pinned on the right, the FPS toggle is off by default, and your widget layout persists across updates.
+- **Wallpaper Engine–Inspired Studio UI** — 3-pane layout with library sidebar, hero active strip, searchable/sortable 16:10 gallery grid, drag-and-drop import (`.gif` / `.html`), and collapsible right-hand inspector.
+- **Multi-Display & Smart Playback** — Mirror or assign independent wallpapers per monitor, auto-pause on fullscreen apps (macOS) / Low Power Mode (macOS) / battery, playlist auto-rotation with shuffle, and a Menu Bar Extra (macOS) / System Tray icon (Windows & Linux).
 - **GIF Design Studio** — Turn any single image or image sequence into a looping animated GIF wallpaper with 7 built-in effects (*Ken Burns Drift*, *Breathing Pulse*, *Float Drift*, *Color Shimmer*, *Floating Bokeh*, *Soft Rain*, and *Cross-Fade Loop*), custom resolution/FPS/duration, color grading, and one-click export.
-- **Shared Community Hub** — Syncs across all KinetiDesk users via [`community/catalog.json`](community/catalog.json) with search, tag filters, cached thumbnails, and one-click **Install & Apply**. Submit creations via a pre-filled GitHub Issue (auto-synced by [`.github/workflows/community-sync.yml`](.github/workflows/community-sync.yml) once approved) or direct GitHub API publish.
-- **Automatic Updates** — Checks GitHub Releases automatically on launch and every 6 hours, verifies downloaded app signatures, safely swaps `KinetiDesk.app`, and relaunches.
-- **Performance Mode (`15 / 30 / 60 FPS`)** — Defaults to **Balanced (30 FPS)** with true `requestAnimationFrame` pausing, cached gallery thumbnails, and automatic sleep/fullscreen pause.
+- **Shared Community Hub** — Syncs across all macOS, Windows, and Linux users via [`community/catalog.json`](community/catalog.json) with search, tag filters, cached thumbnails, and one-click **Install & Apply**. Submit creations via a pre-filled GitHub Issue (auto-synced by [`.github/workflows/community-sync.yml`](.github/workflows/community-sync.yml) once approved) or direct GitHub API publish.
+- **Automatic Updates** — Checks GitHub Releases automatically and downloads new builds (`KinetiDesk.app` auto-installer on macOS; release notifications and installer links on Windows/Linux).
+- **Performance Mode (`15 / 30 / 60 FPS`)** — Defaults to **Balanced (30 FPS)** with true `requestAnimationFrame` pausing, cached gallery thumbnails, and automatic sleep/battery/fullscreen pause.
 - **6 Built-in Presets** — Ready out of the box offline:
   - Web: *Aurora Drift*, *Neon Synth Grid*, *Minimal Glass Clock*, *Rainy Lo-Fi Window*
   - GIF: *Prism Wave*, *Starfall Bokeh*
@@ -65,6 +67,8 @@ Go to the [Releases page](https://github.com/JoshTheD/Kinetidesk/releases/latest
 ---
 
 ## Build from Source
+
+### Build macOS App Locally
 
 Requires macOS 14.0+ and Xcode (or Xcode Command Line Tools).
 
@@ -111,14 +115,23 @@ swift scripts/generate_assets.swift "$(pwd)"
 
 ---
 
-## Keyboard Shortcuts
+## Keyboard Shortcuts & Tray Controls
 
+### macOS Global Shortcuts
 - `⌘⇧P` — Pause / Resume wallpaper
 - `⌘⇧N` — Next wallpaper
 - `⌘⇧M` — Mute / Unmute audio
 
+### Windows & Linux
+- Use the **System Tray** icon menu to open Studio, pause/resume, skip to the next wallpaper, mute/unmute, or quit.
+
 ## Uninstall & Data Location
 
-- Imported GIFs, HTML pages, library metadata, and settings are stored in:
-  `~/Library/Application Support/KinetiDesk/`
-- To uninstall, quit KinetiDesk from the menu bar, drag `KinetiDesk.app` to the Trash, and optionally remove the Application Support folder above.
+Imported GIFs, HTML pages, library metadata, custom color palettes, and widget settings are stored in:
+
+- **macOS:** `~/Library/Application Support/KinetiDesk/`
+  - Quit KinetiDesk from the menu bar, drag `KinetiDesk.app` to the Trash, and optionally delete the folder above.
+- **Windows:** `%APPDATA%\kinetidesk-desktop\`
+  - Quit KinetiDesk from the system tray, uninstall via **Settings → Apps** (or delete the portable folder), and optionally delete the data folder above.
+- **Linux:** `~/.config/kinetidesk-desktop/`
+  - Quit KinetiDesk from the system tray, delete the AppImage or run `sudo apt remove kinetidesk-desktop`, and optionally delete the data folder above.
