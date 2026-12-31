@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.1.2' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.2.0' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -665,7 +665,7 @@ function bindUI() {
   });
 
   $('btn-settings').onclick = () => showModal(`
-    <h3>DriftWall Settings (v${state.version})</h3>
+    <h3>KinetiDesk Settings (v${state.version})</h3>
     <label class="field">Performance Mode
       <select id="s-perf">
         <option value="eco" ${state.settings.performanceProfile === 'eco' ? 'selected' : ''}>Eco (15 FPS)</option>

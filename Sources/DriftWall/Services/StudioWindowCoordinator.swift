@@ -1,7 +1,7 @@
 import Foundation
 import AppKit
 
-/// Tracks the DriftWall Studio window so closing with the red button cleanly orders it out
+/// Tracks the KinetiDesk Studio window so closing with the red button cleanly orders it out
 /// (instead of tearing down the SwiftUI WindowGroup scene) and clicking the Dock icon or
 /// Menu Bar button always reopens it instantaneously — even while desktop wallpaper windows exist.
 @MainActor

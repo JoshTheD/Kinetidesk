@@ -2,16 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "DriftWall",
+    name: "KinetiDesk",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "DriftWall", targets: ["DriftWall"])
+        .executable(name: "KinetiDesk", targets: ["KinetiDesk"])
     ],
     targets: [
         .executableTarget(
-            name: "DriftWall",
+            name: "KinetiDesk",
             path: "Sources/DriftWall",
             linkerSettings: [
                 .linkedFramework("AppKit"),

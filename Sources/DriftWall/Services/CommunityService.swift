@@ -72,10 +72,10 @@ final class CommunityService: ObservableObject {
             defer { self.isLoading = false }
             do {
                 var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-                req.setValue("DriftWall/1.0", forHTTPHeaderField: "User-Agent")
+                req.setValue("KinetiDesk/1.0", forHTTPHeaderField: "User-Agent")
                 let (data, response) = try await URLSession.shared.data(for: req)
                 if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                    throw NSError(domain: "DriftWallCommunity", code: http.statusCode,
+                    throw NSError(domain: "KinetiDeskCommunity", code: http.statusCode,
                                   userInfo: [NSLocalizedDescriptionKey: "Could not reach community catalog (HTTP \(http.statusCode))."])
                 }
                 let catalog = try JSONDecoder().decode(CommunityCatalog.self, from: data)
@@ -173,7 +173,7 @@ final class CommunityService: ObservableObject {
         \(tags.joined(separator: ", "))
 
         ### Description
-        \(description.isEmpty ? "Shared from DriftWall Design Studio" : description)
+        \(description.isEmpty ? "Shared from KinetiDesk Design Studio" : description)
 
         ### GIF File or Direct URL
         \(gifURLOrPlaceholder)
@@ -198,7 +198,7 @@ final class CommunityService: ObservableObject {
     ) async throws -> CommunityWallpaper {
         let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedToken.isEmpty else {
-            throw NSError(domain: "DriftWallCommunity", code: 401,
+            throw NSError(domain: "KinetiDeskCommunity", code: 401,
                           userInfo: [NSLocalizedDescriptionKey: "Enter a GitHub token with repo scope."])
         }
         let gifData = try Data(contentsOf: gifFileURL)
@@ -273,7 +273,7 @@ final class CommunityService: ObservableObject {
         guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let contentB64 = json["content"] as? String else {
-            throw NSError(domain: "DriftWallCommunity", code: 500,
+            throw NSError(domain: "KinetiDeskCommunity", code: 500,
                           userInfo: [NSLocalizedDescriptionKey: "Failed to load existing community catalog."])
         }
         let cleaned = contentB64.replacingOccurrences(of: "\n", with: "")
@@ -304,7 +304,7 @@ final class CommunityService: ObservableObject {
         let (_, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
-            throw NSError(domain: "DriftWallCommunity", code: code,
+            throw NSError(domain: "KinetiDeskCommunity", code: code,
                           userInfo: [NSLocalizedDescriptionKey: "GitHub upload failed (HTTP \(code)). Check token permissions."])
         }
     }

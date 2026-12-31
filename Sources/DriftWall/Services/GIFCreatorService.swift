@@ -280,7 +280,7 @@ enum GIFCreatorService {
                 ?? CGImageSourceCreateImageAtIndex(src, 0, nil)
         }
         guard !images.isEmpty else {
-            throw NSError(domain: "DriftWallStudio", code: 1,
+            throw NSError(domain: "KinetiDeskStudio", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Could not load any valid images."])
         }
 
@@ -290,7 +290,7 @@ enum GIFCreatorService {
         let delay = 1.0 / Double(fps)
 
         guard let dest = CGImageDestinationCreateWithURL(outputURL as CFURL, UTType.gif.identifier as CFString, frameCount, nil) else {
-            throw NSError(domain: "DriftWallStudio", code: 2,
+            throw NSError(domain: "KinetiDeskStudio", code: 2,
                           userInfo: [NSLocalizedDescriptionKey: "Failed to create GIF output file."])
         }
 
@@ -316,7 +316,7 @@ enum GIFCreatorService {
         }
 
         guard CGImageDestinationFinalize(dest) else {
-            throw NSError(domain: "DriftWallStudio", code: 3,
+            throw NSError(domain: "KinetiDeskStudio", code: 3,
                           userInfo: [NSLocalizedDescriptionKey: "Failed to finalize animated GIF."])
         }
         return frameCount

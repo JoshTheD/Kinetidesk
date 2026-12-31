@@ -47,7 +47,7 @@ private struct WindowAccessor: NSViewRepresentable {
 }
 
 @main
-struct DriftWallApp: App {
+struct KinetiDeskApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store: WallpaperStore
     @StateObject private var engine: WallpaperEngine
@@ -64,7 +64,7 @@ struct DriftWallApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("DriftWall Studio", id: "main-studio") {
+        WindowGroup("KinetiDesk Studio", id: "main-studio") {
             ContentView(
                 store: store,
                 engine: engine,
@@ -110,7 +110,7 @@ struct DriftWallApp: App {
             }
         }
 
-        MenuBarExtra("DriftWall", systemImage: "sparkles.tv") {
+        MenuBarExtra("KinetiDesk", systemImage: "sparkles.tv") {
             MenuBarView(
                 store: store,
                 engine: engine,

@@ -33,7 +33,7 @@ struct SidebarView: View {
                         .foregroundColor(Color(hex: "#041019"))
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("DriftWall")
+                    Text("KinetiDesk")
                         .font(.system(size: 15.5, weight: .bold))
                         .foregroundColor(DWTheme.textPrimary)
                     HStack(spacing: 5) {

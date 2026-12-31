@@ -17,7 +17,7 @@ while IFS= read -r -d '' file; do
     fi
 done < <(find "$PROJECT_DIR/Sources/DriftWall" -name '*.swift' -print0 | sort -z)
 
-echo "▸ Compiling DriftWall test runner..."
+echo "▸ Compiling KinetiDesk test runner..."
 "$XCODE_SWIFTC" \
     -swift-version 5 \
     -parse-as-library \

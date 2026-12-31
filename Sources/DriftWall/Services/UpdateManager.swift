@@ -112,7 +112,7 @@ final class UpdateManager: ObservableObject {
             }
             var request = URLRequest(url: apiURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            request.setValue("DriftWall/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+            request.setValue("KinetiDesk/\(currentVersion)", forHTTPHeaderField: "User-Agent")
 
             do {
                 let (data, response) = try await URLSession.shared.data(for: request)
@@ -121,11 +121,11 @@ final class UpdateManager: ObservableObject {
                     return
                 }
                 if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                    throw NSError(domain: "DriftWallUpdate", code: http.statusCode,
+                    throw NSError(domain: "KinetiDeskUpdate", code: http.statusCode,
                                   userInfo: [NSLocalizedDescriptionKey: "GitHub returned HTTP \(http.statusCode)."])
                 }
                 guard let info = Self.parseReleaseJSON(data) else {
-                    throw NSError(domain: "DriftWallUpdate", code: -1,
+                    throw NSError(domain: "KinetiDeskUpdate", code: -1,
                                   userInfo: [NSLocalizedDescriptionKey: "Could not parse release info."])
                 }
 
@@ -163,7 +163,7 @@ final class UpdateManager: ObservableObject {
 
         let chosen = assets.first(where: {
             let n = ($0["name"] as? String ?? "").lowercased()
-            return n.hasSuffix(".zip") && (n.contains("macos") || n.contains("arm64") || n.contains("driftwall"))
+            return n.hasSuffix(".zip") && (n.contains("macos") || n.contains("arm64") || n.contains("kinetidesk") || n.contains("driftwall"))
         }) ?? assets.first(where: {
             ($0["name"] as? String ?? "").lowercased().hasSuffix(".zip")
         })
@@ -211,7 +211,7 @@ final class UpdateManager: ObservableObject {
         guard !isDownloading else { return }
 
         let fm = FileManager.default
-        let stagingDir = fm.temporaryDirectory.appendingPathComponent("DriftWallUpdate-\(UUID().uuidString)", isDirectory: true)
+        let stagingDir = fm.temporaryDirectory.appendingPathComponent("KinetiDeskUpdate-\(UUID().uuidString)", isDirectory: true)
         try? fm.createDirectory(at: stagingDir, withIntermediateDirectories: true)
         let zipDest = stagingDir.appendingPathComponent("update.zip")
 
@@ -226,7 +226,7 @@ final class UpdateManager: ObservableObject {
             url: downloadURL,
             destinationURL: zipDest,
             expectedBytes: release.assetSizeBytes ?? 0,
-            userAgent: "DriftWall/\(currentVersion)",
+            userAgent: "KinetiDesk/\(currentVersion)",
             onProgress: { [weak self] written, expected in
                 Task { @MainActor in
                     guard let self = self, self.isDownloading else { return }
@@ -268,8 +268,8 @@ final class UpdateManager: ObservableObject {
         Task.detached(priority: .userInitiated) {
             do {
                 let logURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-                    .appendingPathComponent("DriftWall/update.log")
-                    ?? FileManager.default.temporaryDirectory.appendingPathComponent("driftwall-update.log")
+                    .appendingPathComponent("KinetiDesk/update.log")
+                    ?? FileManager.default.temporaryDirectory.appendingPathComponent("kinetidesk-update.log")
 
                 let unzip = Process()
                 let unzipErr = Pipe()
@@ -280,13 +280,13 @@ final class UpdateManager: ObservableObject {
                 unzip.waitUntilExit()
                 guard unzip.terminationStatus == 0 else {
                     let msg = String(data: unzipErr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                    throw NSError(domain: "DriftWallUpdate", code: -2,
+                    throw NSError(domain: "KinetiDeskUpdate", code: -2,
                                   userInfo: [NSLocalizedDescriptionKey: "Failed to unzip update archive. \(msg.trimmingCharacters(in: .whitespacesAndNewlines))"])
                 }
 
                 guard let newAppURL = Self.findAppBundle(in: stagingDir) else {
-                    throw NSError(domain: "DriftWallUpdate", code: -3,
-                                  userInfo: [NSLocalizedDescriptionKey: "No DriftWall.app found inside release zip."])
+                    throw NSError(domain: "KinetiDeskUpdate", code: -3,
+                                  userInfo: [NSLocalizedDescriptionKey: "No KinetiDesk.app found inside release zip."])
                 }
 
                 let verify = Process()
@@ -298,7 +298,7 @@ final class UpdateManager: ObservableObject {
                 verify.waitUntilExit()
                 guard verify.terminationStatus == 0 else {
                     let msg = String(data: verifyErr.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-                    throw NSError(domain: "DriftWallUpdate", code: -4,
+                    throw NSError(domain: "KinetiDeskUpdate", code: -4,
                                   userInfo: [NSLocalizedDescriptionKey: "Update signature verification failed. \(msg.trimmingCharacters(in: .whitespacesAndNewlines))"])
                 }
 
@@ -308,7 +308,7 @@ final class UpdateManager: ObservableObject {
                 #!/bin/sh
                 LOG='\(Self.shellEscape(logURL.path))'
                 exec >>"$LOG" 2>&1
-                echo "=== DriftWall update to v\(version) at $(date) ==="
+                echo "=== KinetiDesk update to v\(version) at $(date) ==="
 
                 PID=\(pid)
                 SRC='\(Self.shellEscape(newAppURL.path))'
@@ -358,7 +358,7 @@ final class UpdateManager: ObservableObject {
                 try script.write(to: scriptURL, atomically: true, encoding: .utf8)
                 try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
 
-                // Fully detach child updater from DriftWall's stdio/process lifecycle so exit never kills it.
+                // Fully detach child updater from KinetiDesk's stdio/process lifecycle so exit never kills it.
                 let launcher = Process()
                 launcher.executableURL = URL(fileURLWithPath: "/bin/sh")
                 launcher.arguments = ["-c", "/usr/bin/nohup /bin/sh \"\(scriptURL.path)\" </dev/null >/dev/null 2>&1 &"]
@@ -402,9 +402,11 @@ final class UpdateManager: ObservableObject {
             return nil
         }
         for case let url as URL in enumerator {
-            if url.pathExtension == "app" && url.lastPathComponent == "DriftWall.app" {
-                let exec = url.appendingPathComponent("Contents/MacOS/DriftWall")
-                if fm.fileExists(atPath: exec.path) {
+            guard url.pathExtension == "app" else { continue }
+            if url.lastPathComponent == "KinetiDesk.app" || url.lastPathComponent == "DriftWall.app" {
+                let exec1 = url.appendingPathComponent("Contents/MacOS/KinetiDesk")
+                let exec2 = url.appendingPathComponent("Contents/MacOS/DriftWall")
+                if fm.fileExists(atPath: exec1.path) || fm.fileExists(atPath: exec2.path) {
                     return url
                 }
             }
@@ -507,7 +509,7 @@ final class UpdateDownloader: NSObject, URLSessionDownloadDelegate {
     ) {
         if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             finish(.failure(NSError(
-                domain: "DriftWallUpdate",
+                domain: "KinetiDeskUpdate",
                 code: http.statusCode,
                 userInfo: [NSLocalizedDescriptionKey: "Download failed (HTTP \(http.statusCode))."]
             )))

@@ -1,12 +1,12 @@
 name: Community Wallpaper Submission
-description: Share an animated GIF wallpaper with all DriftWall users
+description: Share an animated GIF wallpaper with all KinetiDesk users
 title: "[Community] "
 labels: ["community-wallpaper"]
 body:
   - type: markdown
     attributes:
       value: |
-        Submit a GIF wallpaper (created in **DriftWall Design Studio** or your own loop). Once a maintainer adds the `approved` label, a GitHub Action automatically adds it to `community/catalog.json` so every DriftWall user receives it on sync!
+        Submit a GIF wallpaper (created in **KinetiDesk Design Studio** or your own loop). Once a maintainer adds the `approved` label, a GitHub Action automatically adds it to `community/catalog.json` so every KinetiDesk user receives it on sync!
   - type: input
     id: title
     attributes:

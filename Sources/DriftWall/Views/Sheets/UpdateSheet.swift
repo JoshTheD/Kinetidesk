@@ -17,7 +17,7 @@ struct UpdateSheet: View {
                         .foregroundColor(Color(hex: "#041019"))
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(updateManager.availableUpdate.map { "DriftWall v\($0.version) Available" } ?? "Software Update")
+                    Text(updateManager.availableUpdate.map { "KinetiDesk v\($0.version) Available" } ?? "Software Update")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundColor(.white)
                     Text("Installed version: v\(updateManager.currentVersion)")
@@ -121,7 +121,7 @@ struct UpdateSheet: View {
                     Image(systemName: updateManager.isChecking ? "arrow.triangle.2.circlepath" : "checkmark.seal.fill")
                         .font(.system(size: 30))
                         .foregroundColor(DWTheme.success)
-                    Text(updateManager.statusMessage ?? "DriftWall is up to date.")
+                    Text(updateManager.statusMessage ?? "KinetiDesk is up to date.")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(DWTheme.textPrimary)
                 }

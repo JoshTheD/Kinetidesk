@@ -13,7 +13,7 @@ struct SettingsSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("DriftWall Settings")
+                    Text("KinetiDesk Settings")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.white)
                     Text("Control desktop engine performance, multi-display behavior, and playlist cycling.")

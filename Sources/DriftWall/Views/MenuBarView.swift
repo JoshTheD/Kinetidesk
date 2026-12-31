@@ -100,7 +100,7 @@ struct MenuBarView: View {
             Button {
                 reopenStudio()
             } label: {
-                Label("Open DriftWall Studio", systemImage: "macwindow")
+                Label("Open KinetiDesk Studio", systemImage: "macwindow")
             }
 
             Button {
@@ -113,7 +113,7 @@ struct MenuBarView: View {
             Button(role: .destructive) {
                 NSApp.terminate(nil)
             } label: {
-                Label("Quit DriftWall", systemImage: "power")
+                Label("Quit KinetiDesk", systemImage: "power")
             }
         }
         .padding(6)

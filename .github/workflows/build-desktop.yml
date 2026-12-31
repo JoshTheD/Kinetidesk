@@ -73,7 +73,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DriftWall-${{ matrix.platform_name }}
+          name: KinetiDesk-${{ matrix.platform_name }}
           path: |
             desktop/dist/*.exe
             desktop/dist/*.zip

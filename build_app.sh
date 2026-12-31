@@ -2,7 +2,7 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_NAME="DriftWall"
+APP_NAME="KinetiDesk"
 APP_BUNDLE="$PROJECT_DIR/$APP_NAME.app"
 BIN_PATH="$PROJECT_DIR/.build/$APP_NAME"
 

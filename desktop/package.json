@@ -1,7 +1,7 @@
 {
-  "name": "driftwall-desktop",
-  "version": "1.1.4",
-  "description": "DriftWall live wallpaper studio for Windows and Linux — animated GIFs and live web pages inspired by Wallpaper Engine.",
+  "name": "kinetidesk-desktop",
+  "version": "1.2.0",
+  "description": "KinetiDesk live wallpaper studio for Windows and Linux — animated GIFs and live web pages inspired by Wallpaper Engine.",
   "main": "src/main.js",
   "author": "JoshTheD <JoshTheD@users.noreply.github.com>",
   "homepage": "https://github.com/JoshTheD/driftwall",
@@ -22,8 +22,8 @@
   },
   "build": {
     "appId": "com.driftwall.app",
-    "productName": "DriftWall",
-    "copyright": "DriftWall Live Wallpaper Studio",
+    "productName": "KinetiDesk",
+    "copyright": "KinetiDesk Live Wallpaper Studio",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -50,14 +50,14 @@
         { "target": "nsis", "arch": ["x64"] },
         { "target": "zip", "arch": ["x64"] }
       ],
-      "artifactName": "DriftWall-v${version}-Windows-${arch}.${ext}"
+      "artifactName": "KinetiDesk-v${version}-Windows-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "artifactName": "DriftWall-v${version}-Windows-${arch}-Setup.${ext}"
+      "artifactName": "KinetiDesk-v${version}-Windows-${arch}-Setup.${ext}"
     },
     "linux": {
       "icon": "build/icon.png",
@@ -67,7 +67,7 @@
         { "target": "AppImage", "arch": ["x64"] },
         { "target": "deb", "arch": ["x64"] }
       ],
-      "artifactName": "DriftWall-v${version}-Linux-${arch}.${ext}"
+      "artifactName": "KinetiDesk-v${version}-Linux-${arch}.${ext}"
     }
   }
 }

@@ -239,7 +239,7 @@ struct WallpaperItem: Identifiable, Codable, Equatable, Hashable {
     var title: String
     var kind: WallpaperKind
     /// For bundled presets: filename inside Resources/Presets.
-    /// For imported local files: relative filename inside Application Support/DriftWall/Media.
+    /// For imported local files: relative filename inside Application Support/KinetiDesk/Media.
     /// For remote web pages: full https:// URL.
     var source: String
     var isBundledPreset: Bool

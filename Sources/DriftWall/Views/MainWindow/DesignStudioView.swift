@@ -470,7 +470,7 @@ struct DesignStudioView: View {
             .filter { !$0.isEmpty }
 
         let tempOut = FileManager.default.temporaryDirectory
-            .appendingPathComponent("driftwall-studio-\(UUID().uuidString).gif")
+            .appendingPathComponent("kinetidesk-studio-\(UUID().uuidString).gif")
 
         Task { @MainActor in
             do {

@@ -1,5 +1,6 @@
 # Build artifacts
 .build/
+KinetiDesk.app/
 DriftWall.app/
 DerivedData/
 .swiftpm/

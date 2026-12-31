@@ -133,7 +133,7 @@ struct CommunityView: View {
                             Text(community.isLoading ? "Syncing community catalog…" : "No community wallpapers found")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(DWTheme.textPrimary)
-                            Text("Create a looping GIF from any image in Design Studio and share it with everyone using DriftWall.")
+                            Text("Create a looping GIF from any image in Design Studio and share it with everyone using KinetiDesk.")
                                 .font(.system(size: 12))
                                 .foregroundColor(DWTheme.textSecondary)
                                 .multilineTextAlignment(.center)
@@ -170,7 +170,7 @@ struct CommunityView: View {
         if let date = community.lastSynced {
             return "\(community.items.count) wallpapers • Synced \(date.formatted(date: .omitted, time: .shortened))"
         }
-        return "\(community.items.count) cached • Syncs across all DriftWall users"
+        return "\(community.items.count) cached • Syncs across all KinetiDesk users"
     }
 
     @ViewBuilder

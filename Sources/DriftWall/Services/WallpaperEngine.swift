@@ -484,7 +484,7 @@ final class WallpaperEngine: ObservableObject {
                 continue
             }
             // Only match true OS fullscreen windows covering the entire screen frame
-            // (including the menu bar region), never normal desktop windows sitting behind DriftWall.
+            // (including the menu bar region), never normal desktop windows sitting behind KinetiDesk.
             if x <= 2 && y <= 2 && w >= mainFrame.width - 2 && h >= mainFrame.height - 2 {
                 return true
             }

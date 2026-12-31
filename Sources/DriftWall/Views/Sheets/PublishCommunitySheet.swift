@@ -37,7 +37,7 @@ struct PublishCommunitySheet: View {
                     Text("Share to Community")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.white)
-                    Text("Publish a GIF wallpaper so every DriftWall user receives it on sync.")
+                    Text("Publish a GIF wallpaper so every KinetiDesk user receives it on sync.")
                         .font(.system(size: 11.5))
                         .foregroundColor(DWTheme.textSecondary)
                 }
@@ -82,7 +82,7 @@ struct PublishCommunitySheet: View {
                     field("Title", placeholder: "Aurora Loop", text: $title)
                     field("Author", placeholder: "Your name or @handle", text: $author)
                     field("Tags (comma separated)", placeholder: "neon, nature, loop", text: $tagsText)
-                    field("Short Description", placeholder: "Ambient looping background created in DriftWall", text: $descriptionText)
+                    field("Short Description", placeholder: "Ambient looping background created in KinetiDesk", text: $descriptionText)
 
                     Divider().background(DWTheme.border)
 
@@ -226,7 +226,7 @@ struct PublishCommunitySheet: View {
                     repo: repoSlug.trimmingCharacters(in: .whitespacesAndNewlines),
                     token: githubToken
                 )
-                statusMessage = "Published live! Every DriftWall user will see it on sync."
+                statusMessage = "Published live! Every KinetiDesk user will see it on sync."
                 isPublishing = false
                 try? await Task.sleep(nanoseconds: 1_100_000_000)
                 dismiss()

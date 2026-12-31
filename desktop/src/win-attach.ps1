@@ -9,7 +9,7 @@ $code = @"
 using System;
 using System.Runtime.InteropServices;
 
-public static class DriftWallWin32 {
+public static class KinetiDeskWin32 {
     public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
     [DllImport("user32.dll", SetLastError = true)]
@@ -54,7 +54,7 @@ public static class DriftWallWin32 {
 
 try {
     Add-Type -TypeDefinition $code -ErrorAction Stop
-    $ok = [DriftWallWin32]::AttachToDesktop($Hwnd)
+    $ok = [KinetiDeskWin32]::AttachToDesktop($Hwnd)
     if ($ok) {
         Write-Output "ATTACHED_WORKERW"
     } else {

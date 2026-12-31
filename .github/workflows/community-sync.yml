@@ -55,7 +55,7 @@ jobs:
           gifs_dir.mkdir(parents=True, exist_ok=True)
           out_path = gifs_dir / f"{slug}.gif"
 
-          req = urllib.request.Request(gif_url, headers={"User-Agent": "DriftWall-Sync"})
+          req = urllib.request.Request(gif_url, headers={"User-Agent": "KinetiDesk-Sync"})
           with urllib.request.urlopen(req, timeout=30) as resp:
               data = resp.read()
           if len(data) > 15 * 1024 * 1024:
@@ -97,5 +97,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh issue comment "${{ github.event.issue.number }}" --body "Published to the DriftWall Community Hub! Every user will receive it on their next sync."
+          gh issue comment "${{ github.event.issue.number }}" --body "Published to the KinetiDesk Community Hub! Every user will receive it on their next sync."
           gh issue close "${{ github.event.issue.number }}"

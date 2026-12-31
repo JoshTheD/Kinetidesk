@@ -18,7 +18,13 @@ final class WallpaperStore: ObservableObject {
             appSupportURL = customBase
         } else {
             let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            appSupportURL = base.appendingPathComponent("DriftWall", isDirectory: true)
+            let newDir = base.appendingPathComponent("KinetiDesk", isDirectory: true)
+            let legacyDir = base.appendingPathComponent("DriftWall", isDirectory: true)
+            // Migrate saved library/settings/media seamlessly if upgrading from DriftWall
+            if !fileManager.fileExists(atPath: newDir.path) && fileManager.fileExists(atPath: legacyDir.path) {
+                try? fileManager.copyItem(at: legacyDir, to: newDir)
+            }
+            appSupportURL = newDir
         }
         mediaDirectoryURL = appSupportURL.appendingPathComponent("Media", isDirectory: true)
         libraryFileURL = appSupportURL.appendingPathComponent("library.json")
@@ -271,11 +277,11 @@ final class WallpaperStore: ObservableObject {
 
     func downloadAndImportGIF(from rawURL: String, title: String) async throws -> WallpaperItem {
         guard let url = URL.normalizedWebURL(from: rawURL) else {
-            throw NSError(domain: "DriftWall", code: 400, userInfo: [NSLocalizedDescriptionKey: "Please enter a valid GIF URL."])
+            throw NSError(domain: "KinetiDesk", code: 400, userInfo: [NSLocalizedDescriptionKey: "Please enter a valid GIF URL."])
         }
         let (tempURL, response) = try await URLSession.shared.download(from: url)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw NSError(domain: "DriftWall", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Server returned HTTP \(http.statusCode)."])
+            throw NSError(domain: "KinetiDesk", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Server returned HTTP \(http.statusCode)."])
         }
         let finalTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? url.deletingPathExtension().lastPathComponent

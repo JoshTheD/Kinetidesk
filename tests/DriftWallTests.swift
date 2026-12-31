@@ -38,7 +38,7 @@ private var projectRootURL: URL = {
 
 private func makeTempDir(_ label: String) -> URL {
     let url = FileManager.default.temporaryDirectory
-        .appendingPathComponent("DriftWallTest-\(label)-\(UUID().uuidString)", isDirectory: true)
+        .appendingPathComponent("KinetiDeskTest-\(label)-\(UUID().uuidString)", isDirectory: true)
     try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }
@@ -356,14 +356,14 @@ private func runNewFeatureTests() {
     let mockRelease = """
     {
       "tag_name": "v1.2.0",
-      "name": "DriftWall v1.2.0",
+      "name": "KinetiDesk v1.2.0",
       "body": "Studio + Community + Updates",
       "html_url": "https://github.com/JoshTheD/driftwall/releases/tag/v1.2.0",
       "published_at": "2026-12-30T21:00:00Z",
       "assets": [
         {
-          "name": "DriftWall-v1.2.0-macOS-arm64.zip",
-          "browser_download_url": "https://example.com/DriftWall-v1.2.0-macOS-arm64.zip",
+          "name": "KinetiDesk-v1.2.0-macOS-arm64.zip",
+          "browser_download_url": "https://example.com/KinetiDesk-v1.2.0-macOS-arm64.zip",
           "size": 4400000
         }
       ]
@@ -371,7 +371,7 @@ private func runNewFeatureTests() {
     """.data(using: .utf8)!
     let parsed = UpdateManager.parseReleaseJSON(mockRelease)
     check("UpdateManager parses GitHub release JSON & zip asset",
-          parsed != nil && parsed!.version == "1.2.0" && parsed!.assetName == "DriftWall-v1.2.0-macOS-arm64.zip")
+          parsed != nil && parsed!.version == "1.2.0" && parsed!.assetName == "KinetiDesk-v1.2.0-macOS-arm64.zip")
 
     // Community catalog JSON decoding
     let catalogURL = projectRootURL.appendingPathComponent("community/catalog.json")
@@ -466,14 +466,14 @@ private func runNewFeatureTests() {
 }
 
 @main
-struct DriftWallTestRunner {
+struct KinetiDeskTestRunner {
     @MainActor
     static func main() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
 
         print("══════════════════════════════════════════════")
-        print("  DriftWall Automated Test Suite")
+        print("  KinetiDesk Automated Test Suite")
         print("══════════════════════════════════════════════")
 
         runModelTests()

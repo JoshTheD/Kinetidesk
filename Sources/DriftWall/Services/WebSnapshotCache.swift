@@ -26,7 +26,7 @@ final class WebSnapshotCache: NSObject, ObservableObject, WKNavigationDelegate {
     private override init() {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         // v2 cleanly bypasses any blank snapshots created before offscreen NSWindow hosting.
-        diskDirectory = base.appendingPathComponent("DriftWall/Thumbnails/v2", isDirectory: true)
+        diskDirectory = base.appendingPathComponent("KinetiDesk/Thumbnails/v2", isDirectory: true)
         super.init()
         try? FileManager.default.createDirectory(at: diskDirectory, withIntermediateDirectories: true)
         memoryCache.countLimit = 48

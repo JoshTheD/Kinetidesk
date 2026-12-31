@@ -27,7 +27,7 @@ func makeContext(width: Int, height: Int) -> CGContext {
 
 func saveGIF(url: URL, frames: [CGImage], delay: Double) throws {
     guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, frames.count, nil) else {
-        throw NSError(domain: "DriftWall", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to create GIF destination"])
+        throw NSError(domain: "KinetiDesk", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to create GIF destination"])
     }
     let fileProps: [String: Any] = [
         kCGImagePropertyGIFDictionary as String: [
@@ -45,13 +45,13 @@ func saveGIF(url: URL, frames: [CGImage], delay: Double) throws {
         CGImageDestinationAddImage(dest, frame, frameProps as CFDictionary)
     }
     if !CGImageDestinationFinalize(dest) {
-        throw NSError(domain: "DriftWall", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to finalize GIF"])
+        throw NSError(domain: "KinetiDesk", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to finalize GIF"])
     }
 }
 
 func savePNG(image: CGImage, url: URL) throws {
     guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-        throw NSError(domain: "DriftWall", code: 3, userInfo: [NSLocalizedDescriptionKey: "Failed to create PNG destination"])
+        throw NSError(domain: "KinetiDesk", code: 3, userInfo: [NSLocalizedDescriptionKey: "Failed to create PNG destination"])
     }
     CGImageDestinationAddImage(dest, image, nil)
     CGImageDestinationFinalize(dest)

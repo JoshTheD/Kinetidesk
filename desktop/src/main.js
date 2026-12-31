@@ -355,7 +355,7 @@ function createMainWindow() {
     height: 790,
     minWidth: 1020,
     minHeight: 640,
-    title: 'DriftWall Studio',
+    title: 'KinetiDesk Studio',
     backgroundColor: '#0B0E14',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
@@ -381,7 +381,7 @@ function rebuildTrayMenu() {
   if (!tray) return;
   const active = activeWallpaperForDisplay(ALL_DISPLAYS_KEY);
   const template = [
-    { label: active ? `Active: ${active.title}` : 'DriftWall', enabled: false },
+    { label: active ? `Active: ${active.title}` : 'KinetiDesk', enabled: false },
     { type: 'separator' },
     {
       label: settings.globalPaused ? 'Resume Animation' : 'Pause Animation',
@@ -404,10 +404,10 @@ function rebuildTrayMenu() {
       ]
     },
     { type: 'separator' },
-    { label: 'Open DriftWall Studio', click: () => createMainWindow() },
+    { label: 'Open KinetiDesk Studio', click: () => createMainWindow() },
     { label: 'Check for Updates…', click: () => { createMainWindow(); checkForUpdates(true); } },
     { type: 'separator' },
-    { label: 'Quit DriftWall', click: () => { isQuitting = true; app.quit(); } }
+    { label: 'Quit KinetiDesk', click: () => { isQuitting = true; app.quit(); } }
   ];
   tray.setContextMenu(Menu.buildFromTemplate(template));
 }
@@ -418,7 +418,7 @@ function setupTray() {
     ? nativeImage.createFromPath(iconPath).resize({ width: 18, height: 18 })
     : nativeImage.createEmpty();
   tray = new Tray(icon);
-  tray.setToolTip('DriftWall Live Wallpaper Studio');
+  tray.setToolTip('KinetiDesk Live Wallpaper Studio');
   tray.on('click', () => createMainWindow());
   rebuildTrayMenu();
 }
@@ -476,7 +476,7 @@ function fetchBuffer(urlStr, redirects = 0) {
   return new Promise((resolve, reject) => {
     if (redirects > 6) return reject(new Error('Too many redirects'));
     const client = urlStr.startsWith('https') ? https : http;
-    const req = client.get(urlStr, { headers: { 'User-Agent': `DriftWall/${app.getVersion()}` } }, (res) => {
+    const req = client.get(urlStr, { headers: { 'User-Agent': `KinetiDesk/${app.getVersion()}` } }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
         return resolve(fetchBuffer(res.headers.location, redirects + 1));
       }
@@ -515,7 +515,7 @@ async function checkForUpdates(manual = false) {
       const asset = assets.find(a => String(a.name || '').toLowerCase().includes(wanted));
       const info = {
         version,
-        title: json.name || `DriftWall v${version}`,
+        title: json.name || `KinetiDesk v${version}`,
         notes: json.body || '',
         htmlURL: json.html_url,
         downloadURL: asset ? asset.browser_download_url : json.html_url,
