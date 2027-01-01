@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, screen, Tray, Menu, shell, powerMonitor, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, screen, Tray, Menu, shell, powerMonitor, nativeImage, nativeTheme } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
@@ -46,6 +46,9 @@ let isQuitting = false;
 let isSuspended = false;
 let isOnBattery = false;
 const desktopWindows = new Map();
+const attachedWinInfo = new Map();
+const lastPayloadSig = new Map();
+let lastWinAttachStatus = null;
 let rotationTimer = null;
 
 function userDataDir() {
@@ -267,7 +270,8 @@ function buildStatePayload() {
     isPaused: isEffectivelyPaused(),
     version: app.getVersion(),
     platform: process.platform,
-    linuxInfo: LINUX_INFO
+    linuxInfo: LINUX_INFO,
+    winAttachStatus: lastWinAttachStatus
   };
 }
 
@@ -280,6 +284,53 @@ function broadcastState() {
   rebuildTrayMenu();
 }
 
+function attachWindowsDesktop(id, win, display) {
+  try {
+    const buf = win.getNativeWindowHandle();
+    const hwnd = buf.length === 8 ? buf.readBigInt64LE(0).toString() : String(buf.readInt32LE(0));
+    const script = winAttachScript();
+    const phys = screen.dipToScreenRect(null, display.bounds);
+    const boundsKey = `${phys.x},${phys.y},${phys.width},${phys.height}`;
+    if (!fs.existsSync(script)) {
+      lastWinAttachStatus = 'FALLBACK_SCRIPT_MISSING';
+      win.showInactive();
+      return;
+    }
+    const args = [
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', script,
+      '-Hwnd', hwnd,
+      '-X', String(Math.round(phys.x)),
+      '-Y', String(Math.round(phys.y)),
+      '-Width', String(Math.round(phys.width)),
+      '-Height', String(Math.round(phys.height))
+    ];
+    execFile('powershell.exe', args, { windowsHide: true, timeout: 8000 }, (err, stdout, stderr) => {
+      const out = String(stdout || '').trim();
+      if (err) {
+        console.warn('[KinetiDesk] win-attach error:', err.message, stderr);
+      }
+      lastWinAttachStatus = out || (err ? 'FALLBACK_ERROR' : 'FALLBACK_UNKNOWN');
+      const attached = out.startsWith('ATTACHED_');
+      attachedWinInfo.set(id, { boundsKey, attached, status: lastWinAttachStatus });
+      if (!win.isDestroyed()) {
+        if (attached) {
+          win.showInactive();
+        } else {
+          // Never leave an unattached fullscreen window blocking user clicks or icons
+          win.setIgnoreMouseEvents(true, { forward: false });
+          win.showInactive();
+          win.setAlwaysOnTop(false);
+        }
+        pushPayloadToDesktop(id, win, true);
+      }
+    });
+  } catch (e) {
+    lastWinAttachStatus = 'FALLBACK_EXCEPTION';
+    if (!win.isDestroyed()) win.showInactive();
+  }
+}
+
 function createDesktopWindow(display) {
   const id = String(display.id);
   const winOpts = {
@@ -288,9 +339,11 @@ function createDesktopWindow(display) {
     width: display.bounds.width,
     height: display.bounds.height,
     frame: false,
+    thickFrame: false,
     transparent: false,
     backgroundColor: '#090B11',
     skipTaskbar: true,
+    focusable: false,
     resizable: false,
     movable: false,
     minimizable: false,
@@ -314,23 +367,28 @@ function createDesktopWindow(display) {
   const win = new BrowserWindow(winOpts);
   win.setIgnoreMouseEvents(true, { forward: false });
   win.loadFile(path.join(__dirname, 'wallpaper.html'));
-  win.on('closed', () => desktopWindows.delete(id));
+  win.on('closed', () => {
+    desktopWindows.delete(id);
+    attachedWinInfo.delete(id);
+    lastPayloadSig.delete(id);
+  });
+
+  win.webContents.once('did-finish-load', () => {
+    pushPayloadToDesktop(id, win, true);
+  });
 
   win.once('ready-to-show', () => {
-    win.showInactive();
     if (process.platform === 'win32') {
-      try {
-        const buf = win.getNativeWindowHandle();
-        const hwnd = buf.length === 8 ? buf.readBigInt64LE(0).toString() : String(buf.readInt32LE(0));
-        const script = winAttachScript();
-        if (fs.existsSync(script)) {
-          execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Hwnd', hwnd], { windowsHide: true }, () => {});
-        }
-      } catch {}
+      // Keep window hidden until Win32 reparenting completes (prevents startup flash over icons)
+      attachWindowsDesktop(id, win, display);
     } else if (process.platform === 'linux') {
       win.setAlwaysOnTop(false);
+      win.showInactive();
+      pushPayloadToDesktop(id, win, true);
+    } else {
+      win.showInactive();
+      pushPayloadToDesktop(id, win, true);
     }
-    pushPayloadToDesktop(id, win);
   });
 
   desktopWindows.set(id, win);
@@ -358,34 +416,52 @@ function activeThemePalette() {
   return BUILTIN_PALETTES[settings.themeID] || BUILTIN_PALETTES.obsidian;
 }
 
-function pushPayloadToDesktop(displayId, win) {
+function pushPayloadToDesktop(displayId, win, force = false) {
   if (!win || win.isDestroyed()) return;
   const item = activeWallpaperForDisplay(displayId);
   if (!item) return;
   const resolvedURL = resolveItemURL(item);
   if (!resolvedURL) return;
 
-  const interactive = item.kind === 'web' && item.adjustments.interactiveMode;
+  const winInfo = attachedWinInfo.get(displayId);
+  const canInteract = (process.platform !== 'win32') || Boolean(winInfo && winInfo.attached);
+  const interactive = canInteract && item.kind === 'web' && item.adjustments.interactiveMode;
   const pal = (settings.syncPresetsToTheme !== false && item.isBundledPreset) ? activeThemePalette() : null;
+  const isPaused = isEffectivelyPaused();
+  const isMuted = settings.globalMuted || item.adjustments.muteAudio;
+  const fps = targetFPS();
+
+  // Skip IPC + executeJavaScript completely when wallpaper render inputs haven't changed
+  const sig = JSON.stringify([item.id, resolvedURL, item.adjustments, isPaused, isMuted, fps, pal ? pal.key : '']);
+  if (!force && lastPayloadSig.get(displayId) === sig) return;
+  lastPayloadSig.set(displayId, sig);
+
   win.setIgnoreMouseEvents(!interactive, { forward: false });
   win.webContents.send('dw:wallpaper-payload', {
     itemId: item.id,
     kind: item.kind,
     url: resolvedURL,
     adjustments: item.adjustments,
-    isPaused: isEffectivelyPaused(),
-    isMuted: settings.globalMuted || item.adjustments.muteAudio,
-    maxFPS: targetFPS(),
+    isPaused,
+    isMuted,
+    maxFPS: fps,
     themePalette: pal
   });
 }
 
 function syncDesktopWindows() {
+  try {
+    const pal = activeThemePalette();
+    nativeTheme.themeSource = pal && pal.isLight ? 'light' : 'dark';
+  } catch {}
+
   if (!settings.isWallpaperEnabled) {
     for (const [, win] of desktopWindows) {
       if (!win.isDestroyed()) win.close();
     }
     desktopWindows.clear();
+    attachedWinInfo.clear();
+    lastPayloadSig.clear();
     return;
   }
 
@@ -396,6 +472,8 @@ function syncDesktopWindows() {
     if (!activeIds.has(id)) {
       if (!win.isDestroyed()) win.close();
       desktopWindows.delete(id);
+      attachedWinInfo.delete(id);
+      lastPayloadSig.delete(id);
     }
   }
 
@@ -404,6 +482,17 @@ function syncDesktopWindows() {
     let win = desktopWindows.get(id);
     if (!win || win.isDestroyed()) {
       win = createDesktopWindow(display);
+    } else if (process.platform === 'win32') {
+      // NEVER call win.setBounds() on a reparented WorkerW/Progman child window!
+      // Only re-run Win32 attachment when monitor DPI/resolution/origin actually changed.
+      const phys = screen.dipToScreenRect(null, display.bounds);
+      const boundsKey = `${phys.x},${phys.y},${phys.width},${phys.height}`;
+      const info = attachedWinInfo.get(id);
+      if (info && info.boundsKey !== boundsKey) {
+        attachWindowsDesktop(id, win, display);
+      } else {
+        pushPayloadToDesktop(id, win);
+      }
     } else {
       win.setBounds(display.bounds);
       pushPayloadToDesktop(id, win);

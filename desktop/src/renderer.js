@@ -1,4 +1,42 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.6' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.7' };
+const staticGIFThumbCache = new Map();
+let renderRAF = null;
+let searchDebounce = null;
+let commSearchDebounce = null;
+let studioRAF = null;
+let studioLastFrame = 0;
+
+function scheduleRender() {
+  if (renderRAF !== null) return;
+  renderRAF = requestAnimationFrame(() => {
+    renderRAF = null;
+    renderAll();
+  });
+}
+
+function getStaticGIFThumb(url, imgEl) {
+  if (!url) return null;
+  if (staticGIFThumbCache.has(url)) return staticGIFThumbCache.get(url);
+  // Decode frame 0 once offscreen so idle gallery cards never animate dozens of full GIFs simultaneously
+  const probe = new Image();
+  probe.decoding = 'async';
+  probe.onload = () => {
+    try {
+      const w = Math.min(480, probe.naturalWidth || 320);
+      const h = Math.min(300, probe.naturalHeight || 200);
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(probe, 0, 0, w, h);
+      const dataURL = cv.toDataURL('image/png');
+      staticGIFThumbCache.set(url, dataURL);
+      if (imgEl && imgEl.dataset.animating !== '1' && imgEl.dataset.orig === url) {
+        imgEl.src = dataURL;
+      }
+    } catch {}
+  };
+  probe.src = url;
+  return null;
+}
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -83,7 +121,7 @@ function renderAll() {
 
   // Theme & Status
   applyActiveTheme();
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.6'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.7'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   renderSidebarWidgets();
@@ -104,9 +142,18 @@ function renderAll() {
 
   renderDisplays();
   renderHero(active);
-  renderGallery(active);
-  renderInspector(active);
-  renderCommunity();
+  if (section === 'library') {
+    renderGallery(active);
+    renderInspector(active);
+  } else {
+    // Unload live Inspector iframe when hidden so background shaders never steal GPU from Studio/Community
+    const pv = $('insp-preview');
+    if (pv && pv.querySelector('iframe')) {
+      pv.innerHTML = '';
+      pv.dataset.key = '';
+    }
+  }
+  if (section === 'community') renderCommunity();
 
   $('filters-block').classList.toggle('hidden', section !== 'library');
   $('inspector').classList.toggle('hidden', section !== 'library');
@@ -154,9 +201,17 @@ function renderHero(active) {
   $('hero-pause').textContent = state.settings.globalPaused ? 'Resume' : 'Pause';
   const ht = $('hero-thumb');
   const thumbURL = presetThumbURL(active);
-  ht.innerHTML = thumbURL
-    ? `<img src="${thumbURL}" alt="">`
-    : `<div style="display:grid;place-items:center;height:100%;font-size:11px;color:#9B7CFF;font-weight:700">${active.kind.toUpperCase()}</div>`;
+  const heroKey = `${active.id}:${thumbURL || ''}`;
+  if (ht.dataset.key !== heroKey) {
+    ht.dataset.key = heroKey;
+    ht.innerHTML = thumbURL
+      ? `<img src="${escapeHTML(staticGIFThumbCache.get(thumbURL) || thumbURL)}" decoding="async" alt="">`
+      : `<div style="display:grid;place-items:center;height:100%;font-size:11px;color:#9B7CFF;font-weight:700">${active.kind.toUpperCase()}</div>`;
+    if (active.kind === 'gif' && thumbURL && !staticGIFThumbCache.has(thumbURL)) {
+      const heroImg = ht.querySelector('img');
+      if (heroImg) { heroImg.dataset.orig = thumbURL; getStaticGIFThumb(thumbURL, heroImg); }
+    }
+  }
 }
 
 function filteredItems() {
@@ -197,8 +252,10 @@ function renderGallery(active) {
       else if (e.key === ' ') { e.preventDefault(); selectedId = item.id; renderAll(); }
     };
     const thumbURL = presetThumbURL(item);
+    const isGIF = item.kind === 'gif' && Boolean(thumbURL);
+    const initialSrc = isGIF ? (staticGIFThumbCache.get(thumbURL) || thumbURL) : thumbURL;
     const thumb = thumbURL
-      ? `<img src="${escapeHTML(thumbURL)}" alt="">`
+      ? `<img src="${escapeHTML(initialSrc)}" decoding="async" ${isGIF ? `data-orig="${escapeHTML(thumbURL)}"` : ''} alt="">`
       : `<div class="web-ph" style="text-align:center;color:var(--muted);font-size:11px;padding:12px">🌐<br>${escapeHTML(item.isBundledPreset ? 'Live Shader Preset' : item.title)}</div>`;
     card.innerHTML = `
       <div class="card-thumb">
@@ -221,7 +278,22 @@ function renderGallery(active) {
       e.stopPropagation();
       window.driftwall.toggleFavorite(item.id);
     };
-    card.onclick = () => { selectedId = item.id; renderAll(); };
+    if (isGIF) {
+      const imgEl = card.querySelector('img');
+      if (imgEl && !staticGIFThumbCache.has(thumbURL)) getStaticGIFThumb(thumbURL, imgEl);
+      card.onmouseenter = () => {
+        if (!imgEl) return;
+        imgEl.dataset.animating = '1';
+        if (imgEl.src !== thumbURL) imgEl.src = thumbURL;
+      };
+      card.onmouseleave = () => {
+        if (!imgEl) return;
+        imgEl.dataset.animating = '0';
+        const s = staticGIFThumbCache.get(thumbURL);
+        if (s) imgEl.src = s;
+      };
+    }
+    card.onclick = () => { selectedId = item.id; scheduleRender(); };
     card.ondblclick = () => {
       selectedId = item.id;
       window.driftwall.applyWallpaper(item.id, state.settings.lastSelectedDisplayKey || 'ALL');
@@ -558,6 +630,7 @@ function initStudio() {
     if (studioImages.length > 0) {
       $('studio-empty').classList.add('hidden');
       if (studioImages.length > 1 && studioEffect === 'kenBurns') studioEffect = 'slideshow';
+      if (window.__startStudioLoop) window.__startStudioLoop();
     }
   };
 
@@ -565,12 +638,25 @@ function initStudio() {
   $('studio-int').oninput = () => $('studio-int-val').textContent = `${Math.round(Number($('studio-int').value) * 100)}%`;
   $('studio-vig').oninput = () => $('studio-vig-val').textContent = `${Math.round(Number($('studio-vig').value) * 100)}%`;
 
-  setInterval(() => {
-    if (section !== 'studio' || studioImages.length === 0) return;
-    const dur = Number($('studio-dur').value) || 3;
-    studioProgress = (studioProgress + (1 / 12) / dur) % 1;
-    drawStudioFrame($('studio-canvas'), studioProgress);
-  }, 83);
+  const studioTick = (now) => {
+    studioRAF = null;
+    if (section !== 'studio' || document.hidden || studioImages.length === 0) return;
+    if (now - studioLastFrame >= 80) {
+      studioLastFrame = now;
+      const dur = Number($('studio-dur').value) || 3;
+      studioProgress = (studioProgress + (1 / 12) / dur) % 1;
+      drawStudioFrame($('studio-canvas'), studioProgress);
+    }
+    studioRAF = requestAnimationFrame(studioTick);
+  };
+  window.__startStudioLoop = () => {
+    if (studioRAF === null && section === 'studio' && studioImages.length > 0 && !document.hidden) {
+      studioRAF = requestAnimationFrame(studioTick);
+    }
+  };
+  window.__stopStudioLoop = () => {
+    if (studioRAF !== null) { cancelAnimationFrame(studioRAF); studioRAF = null; }
+  };
 
   $('studio-export').onclick = async () => {
     if (studioImages.length === 0) return showToast('Add an image first');
@@ -710,7 +796,9 @@ function switchSection(target) {
   document.querySelectorAll('.nav-item[data-section]').forEach(b => b.classList.toggle('active', b.dataset.section === target));
   document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === `section-${target}`));
   if (target === 'community' && communityItems.length === 0) syncCommunity();
-  renderAll();
+  if (target === 'studio' && window.__startStudioLoop) window.__startStudioLoop();
+  else if (window.__stopStudioLoop) window.__stopStudioLoop();
+  scheduleRender();
 }
 
 // MARK: - Wire Controls
@@ -897,9 +985,15 @@ function bindUI() {
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${activeTab}`));
   });
 
-  $('search-input').oninput = () => renderAll();
-  $('sort-select').onchange = () => renderAll();
-  $('comm-search').oninput = () => renderCommunity();
+  $('search-input').oninput = () => {
+    clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(scheduleRender, 90);
+  };
+  $('sort-select').onchange = () => scheduleRender();
+  $('comm-search').oninput = () => {
+    clearTimeout(commSearchDebounce);
+    commSearchDebounce = setTimeout(renderCommunity, 90);
+  };
   if ($('comm-rating')) $('comm-rating').onchange = () => { commRatingFilter = $('comm-rating').value; renderCommunity(); };
   $('btn-comm-sync').onclick = () => syncCommunity();
   $('btn-comm-share').onclick = () => showModal(`
@@ -1066,6 +1160,7 @@ function bindUI() {
           <label class="field-row"><span>Show System Tray / Menu Bar Icon</span><input type="checkbox" id="s-show-tray" ${draft.showMenuBarIcon ? 'checked' : ''}></label>
           <div class="muted small">Turn off the tray icon to run silently in the background. Relaunch KinetiDesk anytime to reopen Studio.</div>
           ${state.linuxInfo ? `<div class="muted small" style="padding:6px 8px;border-radius:8px;background:var(--panel);border:1px solid var(--border)"><strong>Linux:</strong> ${escapeHTML(state.linuxInfo.prettyName)} • ${escapeHTML(state.linuxInfo.desktop)} (${escapeHTML(state.linuxInfo.sessionType)})</div>` : ''}
+          ${state.winAttachStatus ? `<div class="muted small" style="padding:6px 8px;border-radius:8px;background:var(--panel);border:1px solid var(--border)"><strong>Windows Layer:</strong> ${escapeHTML(state.winAttachStatus)}</div>` : ''}
         </div>`;
       if (catId === 'performance') return `
         <div class="settings-card">
@@ -1283,7 +1378,11 @@ function bindUI() {
     }
   });
 
-  window.driftwall.onStateChanged((s) => { state = s; renderAll(); });
+  window.driftwall.onStateChanged((s) => { state = s; scheduleRender(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && window.__stopStudioLoop) window.__stopStudioLoop();
+    else if (section === 'studio' && window.__startStudioLoop) window.__startStudioLoop();
+  });
   window.driftwall.onUpdateAvailable((info) => {
     const pill = $('update-pill');
     pill.textContent = `↓ Update v${info.version} available`;

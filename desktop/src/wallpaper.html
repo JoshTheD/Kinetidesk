@@ -11,17 +11,23 @@
   }
   #stage {
     position: fixed; inset: 0; overflow: hidden; background: #090B11;
+    contain: strict;
   }
   #gif-img {
     width: 100%; height: 100%; display: none;
     object-fit: cover; transform-origin: center center;
+    will-change: transform; transform: translateZ(0);
+    backface-visibility: hidden;
   }
   #web-view {
     width: 100%; height: 100%; border: 0; display: none;
     transform-origin: center center;
+    will-change: transform; transform: translateZ(0);
+    backface-visibility: hidden;
   }
   #tint-layer {
     position: fixed; inset: 0; pointer-events: none; mix-blend-mode: color; display: none;
+    will-change: opacity;
   }
   #vignette-layer {
     position: fixed; inset: 0; pointer-events: none; display: none;
@@ -30,8 +36,8 @@
 </head>
 <body>
 <div id="stage">
-  <img id="gif-img" alt="">
-  <webview id="web-view" allowpopups="false"></webview>
+  <img id="gif-img" decoding="async" alt="">
+  <webview id="web-view"></webview>
 </div>
 <div id="tint-layer"></div>
 <div id="vignette-layer"></div>
@@ -45,8 +51,74 @@ const vignetteLayer = document.getElementById('vignette-layer');
 let lastURL = '';
 let lastKind = '';
 let lastThemeKey = '';
+let lastCustomJS = '';
 let refreshTimer = null;
 let lastRefreshSec = 0;
+
+// True rAF throttle & pause bridge (keeps Windows gaming monitors from burning 144/240 Hz on shaders)
+const RAF_BRIDGE = `
+(function(){
+  if (window.__dwBridgeInstalled) return;
+  window.__dwBridgeInstalled = true;
+  window.__dwPaused = false;
+  window.__dwTargetFPS = 30;
+  var nativeRAF = window.requestAnimationFrame.bind(window);
+  var nativeCancelRAF = window.cancelAnimationFrame.bind(window);
+  var pending = [];
+  var nextId = 1;
+  var timer = null;
+  var rafId = null;
+  var lastRun = 0;
+
+  function flush(ts) {
+    rafId = null;
+    if (window.__dwPaused) return;
+    lastRun = performance.now();
+    var batch = pending.splice(0, pending.length);
+    for (var i = 0; i < batch.length; i++) {
+      try { batch[i].cb(ts); } catch (e) {}
+    }
+  }
+  function schedule() {
+    if (window.__dwPaused || rafId !== null || timer !== null) return;
+    var fps = Math.max(5, Math.min(60, window.__dwTargetFPS || 30));
+    if (fps >= 58) { rafId = nativeRAF(flush); return; }
+    var wait = Math.max(0, (1000 / fps) - (performance.now() - lastRun));
+    if (wait <= 2) { rafId = nativeRAF(flush); }
+    else {
+      timer = setTimeout(function() {
+        timer = null;
+        if (!window.__dwPaused) rafId = nativeRAF(flush);
+      }, wait);
+    }
+  }
+  window.requestAnimationFrame = function(cb) {
+    var id = nextId++;
+    pending.push({ id: id, cb: cb });
+    schedule();
+    return id;
+  };
+  window.cancelAnimationFrame = function(id) {
+    for (var i = pending.length - 1; i >= 0; i--) {
+      if (pending[i].id === id) { pending.splice(i, 1); return; }
+    }
+    try { nativeCancelRAF(id); } catch (e) {}
+  };
+  window.__dwSetState = function(paused, fps) {
+    window.__dwPaused = !!paused;
+    if (typeof fps === 'number' && fps > 0) window.__dwTargetFPS = fps;
+    if (window.__dwPaused) {
+      if (timer !== null) { clearTimeout(timer); timer = null; }
+      if (rafId !== null) { nativeCancelRAF(rafId); rafId = null; }
+    } else if (pending.length > 0) {
+      schedule();
+    }
+    try {
+      window.dispatchEvent(new CustomEvent('driftwall:state', { detail: { paused: window.__dwPaused, fps: window.__dwTargetFPS } }));
+    } catch (e) {}
+  };
+})();
+`;
 
 function applyFilters(el, adj) {
   const parts = [];
@@ -55,7 +127,8 @@ function applyFilters(el, adj) {
   if (Math.abs((adj.saturation ?? 1) - 1) > 0.005) parts.push(`saturate(${adj.saturation.toFixed(3)})`);
   if (Math.abs(adj.hueRotation || 0) > 0.5) parts.push(`hue-rotate(${adj.hueRotation.toFixed(1)}deg)`);
   if ((adj.blurRadius || 0) > 0.05) parts.push(`blur(${adj.blurRadius.toFixed(1)}px)`);
-  el.style.filter = parts.length ? parts.join(' ') : 'none';
+  const f = parts.length ? parts.join(' ') : 'none';
+  if (el.style.filter !== f) el.style.filter = f;
   el.style.opacity = String(adj.opacity ?? 1);
 }
 
@@ -76,7 +149,7 @@ function applyOverlays(adj) {
   }
 }
 
-function injectWebState(paused, muted, fps, adj, themePalette) {
+function injectWebState(paused, muted, fps, adj, themePalette, forceCustomJS) {
   const hideSB = adj.hideScrollbars !== false
     ? 'html,body{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}'
     : '';
@@ -89,12 +162,11 @@ function injectWebState(paused, muted, fps, adj, themePalette) {
     : '';
   const js = `
     (function(){
+      ${RAF_BRIDGE}
       var s = document.getElementById('driftwall-css');
       if (!s) { s = document.createElement('style'); s.id = 'driftwall-css'; document.head.appendChild(s); }
       s.textContent = ${css};
-      window.__dwPaused = ${paused ? 'true' : 'false'};
-      window.__dwTargetFPS = ${fps};
-      window.dispatchEvent(new CustomEvent('driftwall:state', { detail: { paused: window.__dwPaused, fps: ${fps} } }));
+      if (typeof window.__dwSetState === 'function') window.__dwSetState(${paused ? 'true' : 'false'}, ${fps});
       ${themeJS}
       document.querySelectorAll('video,audio').forEach(function(m){
         m.muted = ${muted ? 'true' : 'false'};
@@ -103,15 +175,19 @@ function injectWebState(paused, muted, fps, adj, themePalette) {
     })();
   `;
   webView.executeJavaScript(js).catch(() => {});
-  if (adj.customJS && adj.customJS.trim()) {
-    webView.executeJavaScript(adj.customJS).catch(() => {});
+  const nextJS = (adj.customJS || '').trim();
+  if (nextJS && (forceCustomJS || nextJS !== lastCustomJS)) {
+    lastCustomJS = nextJS;
+    webView.executeJavaScript(nextJS).catch(() => {});
+  } else if (!nextJS) {
+    lastCustomJS = '';
   }
 }
 
 let latestPayload = null;
 webView.addEventListener('did-finish-load', () => {
   if (latestPayload && latestPayload.kind === 'web') {
-    injectWebState(latestPayload.isPaused, latestPayload.isMuted, latestPayload.maxFPS || 30, latestPayload.adjustments || {}, latestPayload.themePalette || null);
+    injectWebState(latestPayload.isPaused, latestPayload.isMuted, latestPayload.maxFPS || 30, latestPayload.adjustments || {}, latestPayload.themePalette || null, true);
   }
 });
 
@@ -128,6 +204,7 @@ window.driftwall.onWallpaperPayload((p) => {
       lastURL = p.url;
       lastKind = 'gif';
       lastThemeKey = '';
+      lastCustomJS = '';
     }
     const fitMap = { fill: 'cover', fit: 'contain', stretch: 'fill', center: 'none' };
     gifImg.style.objectFit = fitMap[adj.fitMode] || 'cover';
@@ -135,7 +212,7 @@ window.driftwall.onWallpaperPayload((p) => {
     const sy = (adj.zoom || 1) * (adj.flipVertical ? -1 : 1);
     const ox = (adj.offsetX || 0) * 45;
     const oy = (adj.offsetY || 0) * 45;
-    gifImg.style.transform = `translate(${ox}%, ${oy}%) scale(${sx}, ${sy})`;
+    gifImg.style.transform = `translate3d(${ox}%, ${oy}%, 0) scale(${sx}, ${sy})`;
     applyFilters(gifImg, adj);
     if (p.themePalette && p.themePalette.key !== 'obsidian') {
       tintLayer.style.display = 'block';
@@ -152,12 +229,13 @@ window.driftwall.onWallpaperPayload((p) => {
       webView.src = p.url;
       lastURL = p.url;
       lastKind = 'web';
+      lastCustomJS = '';
     }
     const sx = (adj.flipHorizontal ? -1 : 1);
     const sy = (adj.flipVertical ? -1 : 1);
     const ox = (adj.offsetX || 0) * 35;
     const oy = (adj.offsetY || 0) * 35;
-    webView.style.transform = `translate(${ox}%, ${oy}%) scale(${sx}, ${sy})`;
+    webView.style.transform = `translate3d(${ox}%, ${oy}%, 0) scale(${sx}, ${sy})`;
     applyFilters(webView, adj);
     if (typeof webView.setZoomFactor === 'function') {
       try { webView.setZoomFactor(Math.max(0.35, Math.min(3.0, adj.webZoom || 1))); } catch {}
@@ -168,7 +246,7 @@ window.driftwall.onWallpaperPayload((p) => {
     if (reloadedForThemeReset) {
       webView.reload();
     } else {
-      injectWebState(p.isPaused, p.isMuted, p.maxFPS || 30, adj, p.themePalette || null);
+      injectWebState(p.isPaused, p.isMuted, p.maxFPS || 30, adj, p.themePalette || null, urlChanged);
     }
 
     const refreshSec = Number(adj.autoRefreshSeconds) || 0;

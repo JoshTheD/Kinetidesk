@@ -200,6 +200,15 @@ html, body {
   border-radius: 6px; width: 22px; height: 22px; cursor: pointer; font-size: 10px; padding: 0;
 }
 
+/* Thin theme-aware scrollbars (replaces heavy white classic scrollbars on Windows) */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong); border-radius: 99px;
+  border: 2px solid transparent; background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: content-box; }
+
 /* Buttons & Inputs */
 .btn {
   border: 1px solid transparent; border-radius: 8px; padding: 6px 11px; font-size: 12px;
@@ -248,11 +257,16 @@ html, body {
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .card {
   background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-  overflow: hidden; cursor: pointer; transition: border-color 0.14s ease, transform 0.14s ease;
+  overflow: hidden; cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.14s ease;
+  contain: layout style paint;
+  content-visibility: auto;
+  contain-intrinsic-size: 240px 210px;
 }
 .card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
-.card.selected { border-color: var(--accent); border-width: 1.5px; }
-.card.active { border-color: rgba(40,224,155,0.6); }
+/* Use box-shadow instead of changing border-width so clicking cards never causes reflow */
+.card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.card.active { border-color: rgba(40,224,155,0.65); }
 .card-thumb {
   position: relative; aspect-ratio: 16 / 10; background: var(--elev); overflow: hidden;
   display: grid; place-items: center;

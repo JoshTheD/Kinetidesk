@@ -1,6 +1,6 @@
 {
   "name": "kinetidesk-desktop",
-  "version": "1.3.6",
+  "version": "1.3.7",
   "description": "KinetiDesk live wallpaper studio for Windows and Linux (Arch, CachyOS, Fedora, Debian/Ubuntu) — animated GIFs and live web pages inspired by Wallpaper Engine.",
   "main": "src/main.js",
   "author": "JoshTheD <JoshTheD@users.noreply.github.com>",
