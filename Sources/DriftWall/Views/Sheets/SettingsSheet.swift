@@ -2,12 +2,96 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
+enum SettingsCategory: String, CaseIterable, Identifiable {
+    case appearance
+    case widgets
+    case desktop
+    case performance
+    case rotation
+    case accessibility
+    case updates
+    case storage
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .appearance: return "Appearance"
+        case .widgets: return "Sidebar Widgets"
+        case .desktop: return "Desktop & Background"
+        case .performance: return "Performance"
+        case .rotation: return "Rotation"
+        case .accessibility: return "Accessibility"
+        case .updates: return "Updates & Community"
+        case .storage: return "Storage"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .desktop: return "Desktop"
+        case .updates: return "Updates"
+        default: return title
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .appearance: return "paintpalette.fill"
+        case .widgets: return "square.grid.2x2.fill"
+        case .desktop: return "desktopcomputer"
+        case .performance: return "bolt.shield.fill"
+        case .rotation: return "repeat"
+        case .accessibility: return "accessibility"
+        case .updates: return "arrow.triangle.2.circlepath"
+        case .storage: return "internaldrive.fill"
+        }
+    }
+
+    var badgeColor: Color {
+        switch self {
+        case .appearance: return Color(hex: "#9B6BFF")
+        case .widgets: return Color(hex: "#00B8E6")
+        case .desktop: return Color(hex: "#4C7DFF")
+        case .performance: return Color(hex: "#FF9F38")
+        case .rotation: return Color(hex: "#28C77F")
+        case .accessibility: return Color(hex: "#007AFF")
+        case .updates: return Color(hex: "#20C9B0")
+        case .storage: return Color(hex: "#7C8798")
+        }
+    }
+
+    var searchKeywords: String {
+        switch self {
+        case .appearance:
+            return "appearance theme palette color catppuccin mocha macchiato frappe latte gruvbox nord tokyo dracula rose pine custom json upload import export sync preset background thumbnail"
+        case .widgets:
+            return "sidebar widgets dock bottom left quick toggle fps refresh rate pause mute theme reset reorder customize"
+        case .desktop:
+            return "desktop background menu bar icon tray hide run background keep running enabled live wallpaper mirror displays monitor dock"
+        case .performance:
+            return "performance fps 15 30 60 eco balanced smooth gpu battery fullscreen low power pause smart playback"
+        case .rotation:
+            return "rotation playlist cycle timer interval shuffle favorites scope auto change"
+        case .accessibility:
+            return "accessibility reduce motion high contrast borders larger controls keyboard focus rings voiceover readable"
+        case .updates:
+            return "updates check version github releases auto community catalog url sync"
+        case .storage:
+            return "storage cache folder media reveal clean unused disk space"
+        }
+    }
+}
+
 struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var store: WallpaperStore
     @ObservedObject var engine: WallpaperEngine
     @ObservedObject var updateManager: UpdateManager
     @ObservedObject var community: CommunityService
+
+    @State private var selectedCategory: SettingsCategory = .appearance
+    @State private var searchText: String = ""
     @State private var cacheSize: String = ""
     @State private var showCustomBuilder: Bool = false
     @State private var builderName: String = "My Palette"
@@ -18,363 +102,583 @@ struct SettingsSheet: View {
     @State private var builderAccent2: Color = Color(hex: "#78E8FF")
     @State private var themeError: String?
 
+    private var trimmedQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    private var isSearching: Bool { !trimmedQuery.isEmpty }
+
+    private var matchingCategories: [SettingsCategory] {
+        guard isSearching else { return [selectedCategory] }
+        return SettingsCategory.allCases.filter { cat in
+            cat.title.lowercased().contains(trimmedQuery) ||
+            cat.searchKeywords.lowercased().contains(trimmedQuery)
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("KinetiDesk Settings")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(DWTheme.textPrimary)
-                    Text("Customize themes, upload palettes, tune performance, and manage updates.")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(DWTheme.textSecondary)
-                }
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 18))
+        HStack(spacing: 0) {
+            // Left Sidebar — Search Bar + macOS-style Categories
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 7) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(DWTheme.textMuted)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
+                    TextField("Search", text: $searchText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundColor(DWTheme.textPrimary)
+                        .accessibilityLabel("Search settings")
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(DWTheme.textMuted)
+                                .frame(width: 20, height: 20)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Clear search")
+                        .accessibilityLabel("Clear search")
+                    }
                 }
-                .buttonStyle(.plain)
-                .help("Close Settings")
-                .accessibilityLabel("Close Settings")
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(DWTheme.bgCard)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(DWTheme.borderStrong, lineWidth: store.settings.highContrast ? 1.2 : 0.8)
+                )
+                .padding(.horizontal, 12)
+                .padding(.top, 16)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(SettingsCategory.allCases) { category in
+                            let isHighlighted = isSearching
+                                ? matchingCategories.contains(category)
+                                : (selectedCategory == category)
+                            Button {
+                                selectedCategory = category
+                                if isSearching { searchText = "" }
+                            } label: {
+                                HStack(spacing: 9) {
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .fill(category.badgeColor)
+                                            .frame(width: 22, height: 22)
+                                        Image(systemName: category.icon)
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundColor(.white)
+                                    }
+                                    Text(category.shortTitle)
+                                        .font(.system(size: 12.5, weight: isHighlighted ? .semibold : .medium))
+                                        .foregroundColor(isHighlighted ? DWTheme.textPrimary : DWTheme.textSecondary)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, store.settings.largerControls ? 8 : 5.5)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(isHighlighted ? DWTheme.accent.opacity(isSearching ? 0.12 : 0.18) : Color.clear)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(
+                                            isHighlighted && store.settings.highContrast ? DWTheme.accent.opacity(0.8) : Color.clear,
+                                            lineWidth: 1.2
+                                        )
+                                )
+                                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(category.title)
+                            .accessibilityAddTraits(selectedCategory == category && !isSearching ? .isSelected : [])
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                }
+
+                Spacer(minLength: 0)
+
+                Text("KinetiDesk v\(updateManager.currentVersion)")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundColor(DWTheme.textMuted)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 12)
             }
+            .frame(width: 214)
+            .background(DWTheme.bgPanel)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    settingsCard {
-                        HStack {
-                            DWSectionHeader(title: "Appearance & Theme", icon: "paintpalette.fill")
-                            Spacer()
-                            Button {
-                                importPaletteJSON()
-                            } label: {
-                                Label("Import JSON…", systemImage: "square.and.arrow.down")
-                            }
-                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
+            Divider().background(DWTheme.border)
 
-                            Button {
-                                showCustomBuilder.toggle()
-                            } label: {
-                                Label("New Palette", systemImage: showCustomBuilder ? "chevron.up" : "plus")
-                            }
-                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
+            // Right Content Pane
+            VStack(alignment: .leading, spacing: 0) {
+                // Pane Header
+                HStack(spacing: 10) {
+                    if isSearching {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(DWTheme.accent)
+                        Text("Results for “\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))”")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundColor(DWTheme.textPrimary)
+                            .lineLimit(1)
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(selectedCategory.badgeColor)
+                                .frame(width: 26, height: 26)
+                            Image(systemName: selectedCategory.icon)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.white)
                         }
-
-                        DWToggleRow(
-                            title: "Sync Pre-Designed Wallpapers to Theme",
-                            subtitle: "Recolor built-in backgrounds and gallery thumbnails to match your active palette",
-                            isOn: binding(\.syncPresetsToTheme)
-                        )
-
-                        if let err = themeError {
-                            Text(err)
-                                .font(.system(size: 11))
-                                .foregroundColor(DWTheme.danger)
-                        }
-
-                        if showCustomBuilder {
-                            VStack(alignment: .leading, spacing: 10) {
-                                TextField("Palette Name", text: $builderName)
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(DWTheme.textPrimary)
-                                    .padding(7)
-                                    .background(RoundedRectangle(cornerRadius: 7).fill(DWTheme.bgPanel))
-                                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(DWTheme.borderStrong, lineWidth: 0.8))
-
-                                HStack(spacing: 12) {
-                                    ColorPicker("Base", selection: $builderBG, supportsOpacity: false)
-                                    ColorPicker("Card", selection: $builderCard, supportsOpacity: false)
-                                    ColorPicker("Accent", selection: $builderAccent, supportsOpacity: false)
-                                    ColorPicker("Accent 2", selection: $builderAccent2, supportsOpacity: false)
-                                }
-                                .font(.system(size: 11))
-                                .foregroundColor(DWTheme.textSecondary)
-
-                                HStack {
-                                    Toggle("Light mode text", isOn: $builderIsLight)
-                                        .toggleStyle(.switch)
-                                        .controlSize(.mini)
-                                        .font(.system(size: 11))
-                                        .foregroundColor(DWTheme.textSecondary)
-                                    Spacer()
-                                    Button("Save & Apply Palette") {
-                                        createCustomPalette()
-                                    }
-                                    .buttonStyle(DWPrimaryButtonStyle(compact: true))
-                                }
-                            }
-                            .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 9).fill(DWTheme.bgElevated.opacity(0.6)))
-                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(DWTheme.accent.opacity(0.35), lineWidth: 0.8))
-                        }
-
-                        // Built-in Themes Grid
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                            ForEach(AppThemeID.allCases) { theme in
-                                let pal = theme.palette
-                                let isSelected = (store.settings.selectedCustomThemeID == nil && store.settings.themeID == theme)
-                                themeTile(palette: pal, isSelected: isSelected, customID: nil) {
-                                    store.selectBuiltInTheme(theme)
-                                }
-                            }
-                        }
-
-                        // Uploaded / Custom Themes
-                        if !store.settings.customThemes.isEmpty {
-                            Divider().background(DWTheme.border)
-                            DWSectionHeader(title: "Custom Uploaded Palettes", icon: "sparkles")
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                                ForEach(store.settings.customThemes) { custom in
-                                    let pal = custom.toAppThemePalette()
-                                    let isSelected = (store.settings.selectedCustomThemeID == custom.id)
-                                    themeTile(palette: pal, isSelected: isSelected, customID: custom.id) {
-                                        store.selectCustomTheme(custom.id)
-                                    }
-                                }
-                            }
-                        }
+                        Text(selectedCategory.title)
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundColor(DWTheme.textPrimary)
                     }
-
-                    settingsCard {
-                        DWSectionHeader(title: "Accessibility", icon: "accessibility")
-                        DWToggleRow(
-                            title: "Reduce Motion",
-                            subtitle: "Disable UI hover zoom and smooth transitions across the studio",
-                            isOn: binding(\.reduceMotion)
-                        )
-                        DWToggleRow(
-                            title: "High Contrast Borders",
-                            subtitle: "Strengthen active outlines and control edges for readability",
-                            isOn: binding(\.highContrast)
-                        )
-                        DWToggleRow(
-                            title: "Larger Controls",
-                            subtitle: "Increase click target padding for sidebar rows and quick widgets",
-                            isOn: binding(\.largerControls)
-                        )
-                        DWToggleRow(
-                            title: "Show Keyboard Focus Rings",
-                            subtitle: "Keep clear outlines visible when navigating by keyboard",
-                            isOn: binding(\.showFocusRings)
-                        )
+                    Spacer()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 18))
+                            .foregroundColor(DWTheme.textMuted)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .help("Close Settings")
+                    .accessibilityLabel("Close Settings")
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 12)
 
-                    settingsCard {
-                        HStack {
-                            DWSectionHeader(title: "Sidebar Widgets", icon: "square.grid.2x2")
-                            Spacer()
-                            Button("Reset Default") {
-                                store.resetSidebarWidgets()
-                            }
-                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                        }
-                        Text("Customize the quick widgets in the bottom-left dock. Settings always stays pinned on the right, and your layout persists across updates.")
-                            .font(.system(size: 10.5))
-                            .foregroundColor(DWTheme.textSecondary)
-                        SidebarWidgetEditorList(store: store)
-                    }
+                Divider().background(DWTheme.border)
 
-                    settingsCard {
-                        DWSectionHeader(title: "Desktop Engine", icon: "desktopcomputer")
-                        DWToggleRow(
-                            title: "Live Wallpaper Enabled",
-                            subtitle: "Show active GIF or web wallpaper behind desktop icons",
-                            isOn: binding(\.isWallpaperEnabled)
-                        )
-                        DWToggleRow(
-                            title: "Mirror Across All Displays",
-                            subtitle: "When off, each connected monitor can run a different wallpaper",
-                            isOn: binding(\.mirrorAllDisplays)
-                        )
-                        DWToggleRow(
-                            title: "Keep Running in Menu Bar",
-                            subtitle: "Closing the studio window keeps your live wallpaper active",
-                            isOn: binding(\.keepRunningInMenuBar)
-                        )
-                    }
-
-                    settingsCard {
-                        DWSectionHeader(title: "Smart Playback Rules", icon: "bolt.shield.fill")
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text("Performance Mode")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(DWTheme.textPrimary)
-                                Spacer()
-                                Text(store.settings.performanceProfile.shortLabel)
-                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(DWTheme.accent)
-                            }
-                            Picker("", selection: binding(\.performanceProfile)) {
-                                ForEach(PerformanceProfile.allCases) { profile in
-                                    Text(profile.label).tag(profile)
-                                }
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            Text(store.settings.performanceProfile.description)
-                                .font(.system(size: 10.5))
-                                .foregroundColor(DWTheme.textSecondary)
-                        }
-                        Divider().background(DWTheme.border)
-                        DWToggleRow(
-                            title: "Pause When App Is Fullscreen",
-                            subtitle: "Saves GPU & CPU during fullscreen games or video",
-                            isOn: binding(\.pauseOnFullscreen)
-                        )
-                        DWToggleRow(
-                            title: "Pause in Low Power Mode",
-                            subtitle: "Respects macOS Low Power Mode automatically",
-                            isOn: binding(\.pauseOnLowPowerMode)
-                        )
-                        DWToggleRow(
-                            title: "Pause on Battery Power",
-                            subtitle: "Only animate while connected to power adapter",
-                            isOn: binding(\.pauseOnBattery)
-                        )
-                    }
-
-                    settingsCard {
-                        DWSectionHeader(title: "Playlist Auto-Rotation", icon: "repeat")
-                        DWToggleRow(
-                            title: "Enable Automatic Rotation",
-                            subtitle: "Cycle through wallpapers on a schedule",
-                            isOn: binding(\.rotationEnabled)
-                        )
-                        HStack {
-                            Text("Rotation Scope")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(DWTheme.textPrimary)
-                            Spacer()
-                            Picker("", selection: binding(\.rotationScope)) {
-                                ForEach(RotationScope.allCases) { scope in
-                                    Text(scope.label).tag(scope)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(width: 170)
-                        }
-                        HStack {
-                            Text("Change Every")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(DWTheme.textPrimary)
-                            Spacer()
-                            Picker("", selection: binding(\.rotationIntervalMinutes)) {
-                                Text("1 minute").tag(1)
-                                Text("5 minutes").tag(5)
-                                Text("15 minutes").tag(15)
-                                Text("30 minutes").tag(30)
-                                Text("1 hour").tag(60)
-                                Text("3 hours").tag(180)
-                            }
-                            .labelsHidden()
-                            .frame(width: 170)
-                        }
-                        DWToggleRow(
-                            title: "Shuffle Order",
-                            isOn: binding(\.rotationShuffle)
-                        )
-                    }
-
-                    settingsCard {
-                        DWSectionHeader(title: "Updates & Community", icon: "arrow.triangle.2.circlepath")
-                        DWToggleRow(
-                            title: "Automatically Check for Updates",
-                            subtitle: "Current version v\(updateManager.currentVersion) • Checks GitHub Releases",
-                            isOn: binding(\.autoCheckUpdates)
-                        )
-                        HStack {
-                            if let msg = updateManager.statusMessage {
-                                Text(msg)
-                                    .font(.system(size: 11))
-                                    .foregroundColor(updateManager.availableUpdate != nil ? DWTheme.accent : DWTheme.textSecondary)
-                            } else if let err = updateManager.errorMessage {
-                                Text(err)
-                                    .font(.system(size: 11))
-                                    .foregroundColor(DWTheme.danger)
-                            } else {
-                                Text("GitHub Releases auto-installer")
-                                    .font(.system(size: 11))
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if matchingCategories.isEmpty {
+                            VStack(spacing: 10) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.system(size: 28))
                                     .foregroundColor(DWTheme.textMuted)
-                            }
-                            Spacer()
-                            Button(updateManager.isChecking ? "Checking…" : "Check Now") {
-                                updateManager.checkForUpdates(userInitiated: true)
-                            }
-                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                            .disabled(updateManager.isChecking)
-                        }
-                        Divider().background(DWTheme.border)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Community Catalog URL")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundColor(DWTheme.textSecondary)
-                            HStack(spacing: 6) {
-                                TextField("https://raw.githubusercontent.com/…/catalog.json", text: binding(\.communityCatalogURL))
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 11, design: .monospaced))
+                                Text("No settings match “\(searchText)”")
+                                    .font(.system(size: 13, weight: .semibold))
                                     .foregroundColor(DWTheme.textPrimary)
-                                    .padding(6)
-                                    .background(RoundedRectangle(cornerRadius: 6).fill(DWTheme.bgPanel))
-                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(DWTheme.border, lineWidth: 0.8))
-                                Button("Sync") {
-                                    community.refresh()
+                                Button("Clear Search") {
+                                    searchText = ""
                                 }
                                 .buttonStyle(DWSecondaryButtonStyle(compact: true))
                             }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 60)
+                        } else {
+                            ForEach(matchingCategories) { category in
+                                sectionView(for: category, showCategoryLabel: isSearching)
+                            }
                         }
                     }
+                    .padding(20)
+                }
 
-                    settingsCard {
-                        DWSectionHeader(title: "Storage & Cache", icon: "internaldrive")
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Imported Media Folder")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(DWTheme.textPrimary)
-                                Text("Currently using \(cacheSize)")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(DWTheme.textSecondary)
-                            }
-                            Spacer()
-                            Button("Reveal") {
-                                NSWorkspace.shared.open(store.mediaDirectoryURL)
-                            }
-                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                            Button("Clean Unused") {
-                                store.clearUnusedMediaFiles()
-                                cacheSize = store.mediaFolderSizeString()
-                            }
-                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                        }
+                Divider().background(DWTheme.border)
+
+                HStack {
+                    if let reason = engine.autoPausedReason {
+                        Label("Auto-paused right now (\(reason))", systemImage: "pause.circle.fill")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(DWTheme.warning)
+                    } else if !store.settings.showMenuBarIcon {
+                        Label("Menu bar icon hidden — reopen anytime via Dock", systemImage: "eye.slash")
+                            .font(.system(size: 11))
+                            .foregroundColor(DWTheme.textSecondary)
                     }
+                    Spacer()
+                    Button("Done") { dismiss() }
+                        .buttonStyle(DWPrimaryButtonStyle(compact: true))
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
             }
-
-            HStack {
-                if let reason = engine.autoPausedReason {
-                    Label("Auto-paused right now (\(reason))", systemImage: "pause.circle.fill")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(DWTheme.warning)
-                }
-                Spacer()
-                Button("Done") { dismiss() }
-                    .buttonStyle(DWPrimaryButtonStyle())
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(DWTheme.bgCanvas)
         }
-        .padding(22)
-        .frame(width: 600, height: 690)
-        .background(DWTheme.bgPanel)
+        .frame(width: 780, height: 590)
         .preferredColorScheme(store.settings.activePalette.isLight ? .light : .dark)
         .id(store.settings.activePalette.cacheKey)
         .onAppear {
             cacheSize = store.mediaFolderSizeString()
+        }
+    }
+
+    @ViewBuilder
+    private func sectionView(for category: SettingsCategory, showCategoryLabel: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if showCategoryLabel {
+                Text(category.title.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.8)
+                    .foregroundColor(DWTheme.textMuted)
+                    .padding(.leading, 2)
+            }
+
+            switch category {
+            case .appearance:
+                appearanceSection
+            case .widgets:
+                widgetsSection
+            case .desktop:
+                desktopSection
+            case .performance:
+                performanceSection
+            case .rotation:
+                rotationSection
+            case .accessibility:
+                accessibilitySection
+            case .updates:
+                updatesSection
+            case .storage:
+                storageSection
+            }
+        }
+    }
+
+    private var appearanceSection: some View {
+        settingsCard {
+            HStack {
+                DWSectionHeader(title: "Theme & Color Palette", icon: "paintpalette.fill")
+                Spacer()
+                Button {
+                    importPaletteJSON()
+                } label: {
+                    Label("Import JSON…", systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(DWSecondaryButtonStyle(compact: true))
+
+                Button {
+                    showCustomBuilder.toggle()
+                } label: {
+                    Label("New Palette", systemImage: showCustomBuilder ? "chevron.up" : "plus")
+                }
+                .buttonStyle(DWSecondaryButtonStyle(compact: true))
+            }
+
+            DWToggleRow(
+                title: "Sync Pre-Designed Wallpapers to Theme",
+                subtitle: "Recolor built-in backgrounds and gallery thumbnails to match your active palette",
+                isOn: binding(\.syncPresetsToTheme)
+            )
+
+            if let err = themeError {
+                Text(err)
+                    .font(.system(size: 11))
+                    .foregroundColor(DWTheme.danger)
+            }
+
+            if showCustomBuilder {
+                VStack(alignment: .leading, spacing: 10) {
+                    TextField("Palette Name", text: $builderName)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                        .foregroundColor(DWTheme.textPrimary)
+                        .padding(7)
+                        .background(RoundedRectangle(cornerRadius: 7).fill(DWTheme.bgPanel))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(DWTheme.borderStrong, lineWidth: 0.8))
+
+                    HStack(spacing: 12) {
+                        ColorPicker("Base", selection: $builderBG, supportsOpacity: false)
+                        ColorPicker("Card", selection: $builderCard, supportsOpacity: false)
+                        ColorPicker("Accent", selection: $builderAccent, supportsOpacity: false)
+                        ColorPicker("Accent 2", selection: $builderAccent2, supportsOpacity: false)
+                    }
+                    .font(.system(size: 11))
+                    .foregroundColor(DWTheme.textSecondary)
+
+                    HStack {
+                        Toggle("Light mode text", isOn: $builderIsLight)
+                            .toggleStyle(.switch)
+                            .controlSize(.mini)
+                            .font(.system(size: 11))
+                            .foregroundColor(DWTheme.textSecondary)
+                        Spacer()
+                        Button("Save & Apply Palette") {
+                            createCustomPalette()
+                        }
+                        .buttonStyle(DWPrimaryButtonStyle(compact: true))
+                    }
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 9).fill(DWTheme.bgElevated.opacity(0.6)))
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(DWTheme.accent.opacity(0.35), lineWidth: 0.8))
+            }
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(AppThemeID.allCases) { theme in
+                    let pal = theme.palette
+                    let isSelected = (store.settings.selectedCustomThemeID == nil && store.settings.themeID == theme)
+                    themeTile(palette: pal, isSelected: isSelected, customID: nil) {
+                        store.selectBuiltInTheme(theme)
+                    }
+                }
+            }
+
+            if !store.settings.customThemes.isEmpty {
+                Divider().background(DWTheme.border)
+                DWSectionHeader(title: "Custom Uploaded Palettes", icon: "sparkles")
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(store.settings.customThemes) { custom in
+                        let pal = custom.toAppThemePalette()
+                        let isSelected = (store.settings.selectedCustomThemeID == custom.id)
+                        themeTile(palette: pal, isSelected: isSelected, customID: custom.id) {
+                            store.selectCustomTheme(custom.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var widgetsSection: some View {
+        settingsCard {
+            HStack {
+                DWSectionHeader(title: "Bottom-Left Quick Dock", icon: "square.grid.2x2")
+                Spacer()
+                Button("Reset Default") {
+                    store.resetSidebarWidgets()
+                }
+                .buttonStyle(DWSecondaryButtonStyle(compact: true))
+            }
+            Text("Add, remove, and reorder quick widgets. Settings always stays pinned on the right, and your layout persists across updates.")
+                .font(.system(size: 11))
+                .foregroundColor(DWTheme.textSecondary)
+            SidebarWidgetEditorList(store: store)
+        }
+    }
+
+    private var desktopSection: some View {
+        settingsCard {
+            DWSectionHeader(title: "Desktop Engine & Background", icon: "desktopcomputer")
+            DWToggleRow(
+                title: "Live Wallpaper Enabled",
+                subtitle: "Show active GIF or web wallpaper behind desktop icons",
+                isOn: binding(\.isWallpaperEnabled)
+            )
+            DWToggleRow(
+                title: "Mirror Across All Displays",
+                subtitle: "When off, each connected monitor can run a different wallpaper",
+                isOn: binding(\.mirrorAllDisplays)
+            )
+            Divider().background(DWTheme.border)
+            DWToggleRow(
+                title: "Keep Running in Background",
+                subtitle: "Closing the studio window keeps your live wallpaper running silently",
+                isOn: binding(\.keepRunningInMenuBar)
+            )
+            DWToggleRow(
+                title: "Show Menu Bar Icon",
+                subtitle: "Turn off to run cleanly in the background without an icon in the macOS menu bar — reopen anytime via the Dock or Spotlight",
+                isOn: binding(\.showMenuBarIcon)
+            )
+        }
+    }
+
+    private var performanceSection: some View {
+        settingsCard {
+            DWSectionHeader(title: "Smart Playback Rules", icon: "bolt.shield.fill")
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Performance Mode")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(DWTheme.textPrimary)
+                    Spacer()
+                    Text(store.settings.performanceProfile.shortLabel)
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundColor(DWTheme.accent)
+                }
+                Picker("", selection: binding(\.performanceProfile)) {
+                    ForEach(PerformanceProfile.allCases) { profile in
+                        Text(profile.label).tag(profile)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                Text(store.settings.performanceProfile.description)
+                    .font(.system(size: 10.5))
+                    .foregroundColor(DWTheme.textSecondary)
+            }
+            Divider().background(DWTheme.border)
+            DWToggleRow(
+                title: "Pause When App Is Fullscreen",
+                subtitle: "Saves GPU & CPU during fullscreen games or video",
+                isOn: binding(\.pauseOnFullscreen)
+            )
+            DWToggleRow(
+                title: "Pause in Low Power Mode",
+                subtitle: "Respects macOS Low Power Mode automatically",
+                isOn: binding(\.pauseOnLowPowerMode)
+            )
+            DWToggleRow(
+                title: "Pause on Battery Power",
+                subtitle: "Only animate while connected to power adapter",
+                isOn: binding(\.pauseOnBattery)
+            )
+        }
+    }
+
+    private var rotationSection: some View {
+        settingsCard {
+            DWSectionHeader(title: "Playlist Auto-Rotation", icon: "repeat")
+            DWToggleRow(
+                title: "Enable Automatic Rotation",
+                subtitle: "Cycle through wallpapers on a schedule",
+                isOn: binding(\.rotationEnabled)
+            )
+            HStack {
+                Text("Rotation Scope")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(DWTheme.textPrimary)
+                Spacer()
+                Picker("", selection: binding(\.rotationScope)) {
+                    ForEach(RotationScope.allCases) { scope in
+                        Text(scope.label).tag(scope)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 170)
+            }
+            HStack {
+                Text("Change Every")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(DWTheme.textPrimary)
+                Spacer()
+                Picker("", selection: binding(\.rotationIntervalMinutes)) {
+                    Text("1 minute").tag(1)
+                    Text("5 minutes").tag(5)
+                    Text("15 minutes").tag(15)
+                    Text("30 minutes").tag(30)
+                    Text("1 hour").tag(60)
+                    Text("3 hours").tag(180)
+                }
+                .labelsHidden()
+                .frame(width: 170)
+            }
+            DWToggleRow(
+                title: "Shuffle Order",
+                isOn: binding(\.rotationShuffle)
+            )
+        }
+    }
+
+    private var accessibilitySection: some View {
+        settingsCard {
+            DWSectionHeader(title: "Accessibility & Readability", icon: "accessibility")
+            DWToggleRow(
+                title: "Reduce Motion",
+                subtitle: "Disable UI hover zoom and smooth transitions across the studio",
+                isOn: binding(\.reduceMotion)
+            )
+            DWToggleRow(
+                title: "High Contrast Borders",
+                subtitle: "Strengthen active outlines and control edges for readability",
+                isOn: binding(\.highContrast)
+            )
+            DWToggleRow(
+                title: "Larger Controls",
+                subtitle: "Increase click target padding for sidebar rows and quick widgets",
+                isOn: binding(\.largerControls)
+            )
+            DWToggleRow(
+                title: "Show Keyboard Focus Rings",
+                subtitle: "Keep clear outlines visible when navigating by keyboard",
+                isOn: binding(\.showFocusRings)
+            )
+        }
+    }
+
+    private var updatesSection: some View {
+        settingsCard {
+            DWSectionHeader(title: "Updates & Community", icon: "arrow.triangle.2.circlepath")
+            DWToggleRow(
+                title: "Automatically Check for Updates",
+                subtitle: "Current version v\(updateManager.currentVersion) • Checks GitHub Releases",
+                isOn: binding(\.autoCheckUpdates)
+            )
+            HStack {
+                if let msg = updateManager.statusMessage {
+                    Text(msg)
+                        .font(.system(size: 11))
+                        .foregroundColor(updateManager.availableUpdate != nil ? DWTheme.accent : DWTheme.textSecondary)
+                } else if let err = updateManager.errorMessage {
+                    Text(err)
+                        .font(.system(size: 11))
+                        .foregroundColor(DWTheme.danger)
+                } else {
+                    Text("GitHub Releases auto-installer")
+                        .font(.system(size: 11))
+                        .foregroundColor(DWTheme.textMuted)
+                }
+                Spacer()
+                Button(updateManager.isChecking ? "Checking…" : "Check Now") {
+                    updateManager.checkForUpdates(userInitiated: true)
+                }
+                .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                .disabled(updateManager.isChecking)
+            }
+            Divider().background(DWTheme.border)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Community Catalog URL")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(DWTheme.textSecondary)
+                HStack(spacing: 6) {
+                    TextField("https://raw.githubusercontent.com/…/catalog.json", text: binding(\.communityCatalogURL))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(DWTheme.textPrimary)
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(DWTheme.bgPanel))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(DWTheme.border, lineWidth: 0.8))
+                    Button("Sync") {
+                        community.refresh()
+                    }
+                    .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                }
+            }
+        }
+    }
+
+    private var storageSection: some View {
+        settingsCard {
+            DWSectionHeader(title: "Storage & Cache", icon: "internaldrive")
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Imported Media Folder")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(DWTheme.textPrimary)
+                    Text("Currently using \(cacheSize)")
+                        .font(.system(size: 11))
+                        .foregroundColor(DWTheme.textSecondary)
+                }
+                Spacer()
+                Button("Reveal") {
+                    NSWorkspace.shared.open(store.mediaDirectoryURL)
+                }
+                .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                Button("Clean Unused") {
+                    store.clearUnusedMediaFiles()
+                    cacheSize = store.mediaFolderSizeString()
+                }
+                .buttonStyle(DWSecondaryButtonStyle(compact: true))
+            }
         }
     }
 
@@ -525,6 +829,9 @@ struct SettingsSheet: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DWTheme.bgCard))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(DWTheme.border, lineWidth: 0.8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(DWTheme.border, lineWidth: store.settings.highContrast ? 1.2 : 0.8)
+        )
     }
 }

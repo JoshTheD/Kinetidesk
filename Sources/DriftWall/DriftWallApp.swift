@@ -110,7 +110,17 @@ struct KinetiDeskApp: App {
             }
         }
 
-        MenuBarExtra("KinetiDesk", systemImage: "sparkles.tv") {
+        MenuBarExtra(
+            "KinetiDesk",
+            systemImage: "sparkles.tv",
+            isInserted: Binding(
+                get: { store.settings.showMenuBarIcon },
+                set: { newVal in
+                    store.settings.showMenuBarIcon = newVal
+                    store.saveSettings()
+                }
+            )
+        ) {
             MenuBarView(
                 store: store,
                 engine: engine,

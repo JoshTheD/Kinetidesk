@@ -121,6 +121,7 @@ function defaultSettings() {
     rotationShuffle: false,
     rotationScope: 'favorites',
     keepRunningInTray: true,
+    showMenuBarIcon: true,
     autoCheckUpdates: true,
     communityCatalogURL: DEFAULT_COMMUNITY_URL,
     authorName: '',
@@ -480,6 +481,11 @@ function rebuildTrayMenu() {
 }
 
 function setupTray() {
+  if (settings.showMenuBarIcon === false) {
+    if (tray) { tray.destroy(); tray = null; }
+    return;
+  }
+  if (tray) { rebuildTrayMenu(); return; }
   const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
   const icon = fs.existsSync(iconPath)
     ? nativeImage.createFromPath(iconPath).resize({ width: 18, height: 18 })
@@ -613,6 +619,7 @@ ipcMain.handle('dw:save-settings', (_e, newSettings) => {
   settings = { ...settings, ...newSettings };
   persistSettings();
   rebuildRotationTimer();
+  setupTray();
   broadcastState();
   return true;
 });

@@ -598,6 +598,17 @@ private func runNewFeatureTests() {
           a11yReloaded.settings.highContrast &&
           a11yReloaded.settings.largerControls &&
           !a11yReloaded.settings.showFocusRings)
+
+    // Background / menu bar icon visibility & settings categories
+    check("Settings categories cover all sections including desktop & accessibility",
+          SettingsCategory.allCases.count == 8 &&
+          SettingsCategory.desktop.searchKeywords.contains("menu bar") &&
+          a11yStore.settings.showMenuBarIcon == true)
+    a11yStore.settings.showMenuBarIcon = false
+    a11yStore.saveSettings()
+    let bgReloaded = WallpaperStore(baseDirectoryURL: a11yDir, seedPresets: false)
+    check("Menu bar icon hidden setting persists across reloads/updates",
+          bgReloaded.settings.showMenuBarIcon == false)
 }
 
 @main

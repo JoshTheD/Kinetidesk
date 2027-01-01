@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.3' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.4' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -83,7 +83,7 @@ function renderAll() {
 
   // Theme & Status
   applyActiveTheme();
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.3'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.4'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   renderSidebarWidgets();
@@ -617,9 +617,13 @@ function drawStudioFrame(canvas, u) {
 // MARK: - Modals
 
 function showModal(html, onBind) {
+  $('modal-content').classList.remove('settings-modal');
   $('modal-content').innerHTML = html;
   $('modal-backdrop').classList.remove('hidden');
-  onBind(() => $('modal-backdrop').classList.add('hidden'));
+  onBind(() => {
+    $('modal-content').classList.remove('settings-modal');
+    $('modal-backdrop').classList.add('hidden');
+  });
 }
 
 function escapeHTML(str) {
@@ -874,132 +878,248 @@ function bindUI() {
     };
   });
 
-  $('btn-settings').onclick = () => showModal(`
-    <h3>KinetiDesk Settings (v${state.version})</h3>
-    <label class="field">Theme
-      <select id="s-theme">
-        <option value="obsidian" ${(!state.settings.selectedCustomThemeID && (state.settings.themeID || 'obsidian') === 'obsidian') ? 'selected' : ''}>KinetiDesk Obsidian</option>
-        <option value="catppuccinMocha" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'catppuccinMocha') ? 'selected' : ''}>Catppuccin Mocha</option>
-        <option value="catppuccinMacchiato" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'catppuccinMacchiato') ? 'selected' : ''}>Catppuccin Macchiato</option>
-        <option value="catppuccinFrappe" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'catppuccinFrappe') ? 'selected' : ''}>Catppuccin Frappé</option>
-        <option value="catppuccinLatte" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'catppuccinLatte') ? 'selected' : ''}>Catppuccin Latte (Light)</option>
-        <option value="gruvboxDark" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'gruvboxDark') ? 'selected' : ''}>Gruvbox Dark</option>
-        <option value="nord" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'nord') ? 'selected' : ''}>Nord</option>
-        <option value="tokyoNight" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'tokyoNight') ? 'selected' : ''}>Tokyo Night</option>
-        <option value="dracula" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'dracula') ? 'selected' : ''}>Dracula</option>
-        <option value="rosePine" ${(!state.settings.selectedCustomThemeID && state.settings.themeID === 'rosePine') ? 'selected' : ''}>Rosé Pine</option>
-        ${(state.settings.customThemes || []).map(t => `<option value="custom:${escapeHTML(t.id)}" ${state.settings.selectedCustomThemeID === t.id ? 'selected' : ''}>Custom: ${escapeHTML(t.name)}</option>`).join('')}
-      </select>
-    </label>
-    <label class="field-row"><span>Sync Pre-Designed Wallpapers to Theme</span><input type="checkbox" id="s-sync-theme" ${state.settings.syncPresetsToTheme !== false ? 'checked' : ''}></label>
-    <div class="row">
-      <input type="file" id="s-theme-file" accept=".json" hidden>
-      <button class="btn secondary full" id="s-import-theme">Import Custom Palette JSON…</button>
-    </div>
-    <label class="field">Performance Mode
-      <select id="s-perf">
-        <option value="eco" ${state.settings.performanceProfile === 'eco' ? 'selected' : ''}>Eco (15 FPS)</option>
-        <option value="balanced" ${state.settings.performanceProfile === 'balanced' ? 'selected' : ''}>Balanced (30 FPS)</option>
-        <option value="smooth" ${state.settings.performanceProfile === 'smooth' ? 'selected' : ''}>Smooth (60 FPS)</option>
-      </select>
-    </label>
-    <label class="field-row"><span>Keep Running in System Tray</span><input type="checkbox" id="s-tray" ${state.settings.keepRunningInTray !== false ? 'checked' : ''}></label>
-    <label class="field-row"><span>Pause on Battery</span><input type="checkbox" id="s-bat" ${state.settings.pauseOnBattery ? 'checked' : ''}></label>
-    <label class="field-row"><span>Auto-Check Updates</span><input type="checkbox" id="s-upd" ${state.settings.autoCheckUpdates !== false ? 'checked' : ''}></label>
-    <div class="sec-title">Accessibility</div>
-    <label class="field-row"><span>Reduce Motion</span><input type="checkbox" id="s-reduce-motion" ${state.settings.reduceMotion ? 'checked' : ''}></label>
-    <label class="field-row"><span>High Contrast Borders</span><input type="checkbox" id="s-high-contrast" ${state.settings.highContrast ? 'checked' : ''}></label>
-    <label class="field-row"><span>Larger Controls</span><input type="checkbox" id="s-larger-controls" ${state.settings.largerControls ? 'checked' : ''}></label>
-    <label class="field">UI Text Scale
-      <select id="s-ui-scale">
-        <option value="1" ${(Number(state.settings.uiScale || 1) === 1) ? 'selected' : ''}>Default (100%)</option>
-        <option value="1.15" ${(Math.abs(Number(state.settings.uiScale || 1) - 1.15) < 0.02) ? 'selected' : ''}>Large (115%)</option>
-        <option value="1.3" ${(Math.abs(Number(state.settings.uiScale || 1) - 1.3) < 0.02) ? 'selected' : ''}>Extra Large (130%)</option>
-      </select>
-    </label>
-    <label class="field">Community Catalog URL<input id="s-comm" value="${escapeHTML(state.settings.communityCatalogURL || '')}"></label>
-    ${state.linuxInfo ? `<div class="muted small" style="padding:6px 8px;border-radius:8px;background:var(--card);border:1px solid var(--border)"><strong>Linux:</strong> ${escapeHTML(state.linuxInfo.prettyName)} • ${escapeHTML(state.linuxInfo.desktop)} (${escapeHTML(state.linuxInfo.sessionType)})</div>` : ''}
-    <div class="row">
-      <button class="btn secondary" id="s-check-upd">Check Updates</button>
-      <div class="spacer"></div>
-      <button class="btn secondary" id="s-cancel">Cancel</button>
-      <button class="btn primary" id="s-save">Save</button>
-    </div>
-  `, (close) => {
-    $('s-cancel').onclick = () => { applyActiveTheme(); close(); };
-    $('s-check-upd').onclick = async () => {
-      const r = await window.driftwall.checkUpdates(true);
-      showToast(r.available ? `Update v${r.info.version} available!` : (r.ok ? 'Up to date!' : r.error));
+  $('btn-settings').onclick = () => {
+    const s = state.settings;
+    const cats = [
+      { id: 'appearance', label: 'Appearance', icon: '🎨', color: '#9B6BFF', kw: 'theme palette color catppuccin gruvbox nord tokyo dracula rose custom json sync preset' },
+      { id: 'desktop', label: 'Desktop', icon: '🖥', color: '#4C7DFF', kw: 'background tray menu bar icon hide run keep running linux wayland x11' },
+      { id: 'performance', label: 'Performance', icon: '⚡', color: '#FF9F38', kw: 'fps 15 30 60 eco balanced smooth battery gpu pause' },
+      { id: 'accessibility', label: 'Accessibility', icon: '♿', color: '#007AFF', kw: 'reduce motion high contrast larger controls ui scale text readable' },
+      { id: 'updates', label: 'Updates', icon: '↻', color: '#20C9B0', kw: 'update check version github community catalog url sync' }
+    ];
+    let activeCat = 'appearance';
+    let query = '';
+    const draft = {
+      themeVal: s.selectedCustomThemeID ? `custom:${s.selectedCustomThemeID}` : (s.themeID || 'obsidian'),
+      syncPresetsToTheme: s.syncPresetsToTheme !== false,
+      performanceProfile: s.performanceProfile || 'balanced',
+      keepRunningInTray: s.keepRunningInTray !== false,
+      showMenuBarIcon: s.showMenuBarIcon !== false,
+      pauseOnBattery: Boolean(s.pauseOnBattery),
+      autoCheckUpdates: s.autoCheckUpdates !== false,
+      reduceMotion: Boolean(s.reduceMotion),
+      highContrast: Boolean(s.highContrast),
+      largerControls: Boolean(s.largerControls),
+      uiScale: Number(s.uiScale || 1),
+      communityCatalogURL: s.communityCatalogURL || ''
     };
-    $('s-theme').onchange = () => {
-      const val = $('s-theme').value;
-      const root = document.documentElement;
-      const themeVars = ['--bg', '--panel', '--card', '--elev', '--accent', '--accent2', '--text', '--muted', '--accent-ink'];
-      if (val.startsWith('custom:')) {
-        const cid = val.slice(7);
-        const custom = (state.settings.customThemes || []).find(t => t.id === cid);
-        if (custom) {
-          root.setAttribute('data-theme', 'custom');
-          const vars = {
-            '--bg': custom.bg, '--panel': custom.panel, '--card': custom.card, '--elev': custom.elevated,
-            '--accent': custom.accent, '--accent2': custom.accent2, '--text': custom.text, '--muted': custom.muted,
-            '--accent-ink': wcagAccentInk(custom.accent)
-          };
-          for (const [k, v] of Object.entries(vars)) if (v) root.style.setProperty(k, v);
+
+    const sectionHTML = (catId) => {
+      if (catId === 'appearance') return `
+        <div class="settings-card">
+          <label class="field">Theme
+            <select id="s-theme">
+              <option value="obsidian" ${draft.themeVal === 'obsidian' ? 'selected' : ''}>KinetiDesk Obsidian</option>
+              <option value="catppuccinMocha" ${draft.themeVal === 'catppuccinMocha' ? 'selected' : ''}>Catppuccin Mocha</option>
+              <option value="catppuccinMacchiato" ${draft.themeVal === 'catppuccinMacchiato' ? 'selected' : ''}>Catppuccin Macchiato</option>
+              <option value="catppuccinFrappe" ${draft.themeVal === 'catppuccinFrappe' ? 'selected' : ''}>Catppuccin Frappé</option>
+              <option value="catppuccinLatte" ${draft.themeVal === 'catppuccinLatte' ? 'selected' : ''}>Catppuccin Latte (Light)</option>
+              <option value="gruvboxDark" ${draft.themeVal === 'gruvboxDark' ? 'selected' : ''}>Gruvbox Dark</option>
+              <option value="nord" ${draft.themeVal === 'nord' ? 'selected' : ''}>Nord</option>
+              <option value="tokyoNight" ${draft.themeVal === 'tokyoNight' ? 'selected' : ''}>Tokyo Night</option>
+              <option value="dracula" ${draft.themeVal === 'dracula' ? 'selected' : ''}>Dracula</option>
+              <option value="rosePine" ${draft.themeVal === 'rosePine' ? 'selected' : ''}>Rosé Pine</option>
+              ${(s.customThemes || []).map(t => `<option value="custom:${escapeHTML(t.id)}" ${draft.themeVal === 'custom:' + t.id ? 'selected' : ''}>Custom: ${escapeHTML(t.name)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field-row"><span>Sync Pre-Designed Wallpapers to Theme</span><input type="checkbox" id="s-sync-theme" ${draft.syncPresetsToTheme ? 'checked' : ''}></label>
+          <div class="row">
+            <input type="file" id="s-theme-file" accept=".json" hidden>
+            <button class="btn secondary full" id="s-import-theme">Import Custom Palette JSON…</button>
+          </div>
+        </div>`;
+      if (catId === 'desktop') return `
+        <div class="settings-card">
+          <label class="field-row"><span>Keep Running in Background</span><input type="checkbox" id="s-tray" ${draft.keepRunningInTray ? 'checked' : ''}></label>
+          <label class="field-row"><span>Show System Tray / Menu Bar Icon</span><input type="checkbox" id="s-show-tray" ${draft.showMenuBarIcon ? 'checked' : ''}></label>
+          <div class="muted small">Turn off the tray icon to run silently in the background. Relaunch KinetiDesk anytime to reopen Studio.</div>
+          ${state.linuxInfo ? `<div class="muted small" style="padding:6px 8px;border-radius:8px;background:var(--panel);border:1px solid var(--border)"><strong>Linux:</strong> ${escapeHTML(state.linuxInfo.prettyName)} • ${escapeHTML(state.linuxInfo.desktop)} (${escapeHTML(state.linuxInfo.sessionType)})</div>` : ''}
+        </div>`;
+      if (catId === 'performance') return `
+        <div class="settings-card">
+          <label class="field">Performance Mode
+            <select id="s-perf">
+              <option value="eco" ${draft.performanceProfile === 'eco' ? 'selected' : ''}>Eco (15 FPS)</option>
+              <option value="balanced" ${draft.performanceProfile === 'balanced' ? 'selected' : ''}>Balanced (30 FPS)</option>
+              <option value="smooth" ${draft.performanceProfile === 'smooth' ? 'selected' : ''}>Smooth (60 FPS)</option>
+            </select>
+          </label>
+          <label class="field-row"><span>Pause on Battery</span><input type="checkbox" id="s-bat" ${draft.pauseOnBattery ? 'checked' : ''}></label>
+        </div>`;
+      if (catId === 'accessibility') return `
+        <div class="settings-card">
+          <label class="field-row"><span>Reduce Motion</span><input type="checkbox" id="s-reduce-motion" ${draft.reduceMotion ? 'checked' : ''}></label>
+          <label class="field-row"><span>High Contrast Borders</span><input type="checkbox" id="s-high-contrast" ${draft.highContrast ? 'checked' : ''}></label>
+          <label class="field-row"><span>Larger Controls</span><input type="checkbox" id="s-larger-controls" ${draft.largerControls ? 'checked' : ''}></label>
+          <label class="field">UI Text Scale
+            <select id="s-ui-scale">
+              <option value="1" ${draft.uiScale === 1 ? 'selected' : ''}>Default (100%)</option>
+              <option value="1.15" ${Math.abs(draft.uiScale - 1.15) < 0.02 ? 'selected' : ''}>Large (115%)</option>
+              <option value="1.3" ${Math.abs(draft.uiScale - 1.3) < 0.02 ? 'selected' : ''}>Extra Large (130%)</option>
+            </select>
+          </label>
+        </div>`;
+      return `
+        <div class="settings-card">
+          <label class="field-row"><span>Auto-Check Updates</span><input type="checkbox" id="s-upd" ${draft.autoCheckUpdates ? 'checked' : ''}></label>
+          <label class="field">Community Catalog URL<input id="s-comm" value="${escapeHTML(draft.communityCatalogURL)}"></label>
+          <div class="row">
+            <button class="btn secondary" id="s-check-upd">Check Updates</button>
+          </div>
+        </div>`;
+    };
+
+    const close = () => {
+      $('modal-content').classList.remove('settings-modal');
+      $('modal-backdrop').classList.add('hidden');
+    };
+
+    const bindVisible = () => {
+      const bindChk = (id, key) => { const el = $(id); if (el) el.onchange = () => { draft[key] = el.checked; }; };
+      const bindVal = (id, key, fn) => { const el = $(id); if (el) el.onchange = () => { draft[key] = fn ? fn(el.value) : el.value; }; };
+      bindChk('s-sync-theme', 'syncPresetsToTheme');
+      bindChk('s-tray', 'keepRunningInTray');
+      bindChk('s-show-tray', 'showMenuBarIcon');
+      bindChk('s-bat', 'pauseOnBattery');
+      bindChk('s-upd', 'autoCheckUpdates');
+      bindChk('s-reduce-motion', 'reduceMotion');
+      bindChk('s-high-contrast', 'highContrast');
+      bindChk('s-larger-controls', 'largerControls');
+      bindVal('s-perf', 'performanceProfile');
+      bindVal('s-ui-scale', 'uiScale', (v) => Number(v) || 1);
+      if ($('s-comm')) $('s-comm').oninput = () => { draft.communityCatalogURL = $('s-comm').value; };
+      if ($('s-check-upd')) $('s-check-upd').onclick = async () => {
+        const r = await window.driftwall.checkUpdates(true);
+        showToast(r.available ? `Update v${r.info.version} available!` : (r.ok ? 'Up to date!' : r.error));
+      };
+      if ($('s-theme')) $('s-theme').onchange = () => {
+        const val = $('s-theme').value;
+        draft.themeVal = val;
+        const root = document.documentElement;
+        const themeVars = ['--bg', '--panel', '--card', '--elev', '--accent', '--accent2', '--text', '--muted', '--accent-ink'];
+        if (val.startsWith('custom:')) {
+          const cid = val.slice(7);
+          const custom = (s.customThemes || []).find(t => t.id === cid);
+          if (custom) {
+            root.setAttribute('data-theme', 'custom');
+            const vars = {
+              '--bg': custom.bg, '--panel': custom.panel, '--card': custom.card, '--elev': custom.elevated,
+              '--accent': custom.accent, '--accent2': custom.accent2, '--text': custom.text, '--muted': custom.muted,
+              '--accent-ink': wcagAccentInk(custom.accent)
+            };
+            for (const [k, v] of Object.entries(vars)) if (v) root.style.setProperty(k, v);
+          }
+        } else {
+          root.setAttribute('data-theme', val);
+          themeVars.forEach(k => root.style.removeProperty(k));
         }
-      } else {
-        root.setAttribute('data-theme', val);
-        themeVars.forEach(k => root.style.removeProperty(k));
-      }
+      };
+      if ($('s-import-theme')) $('s-import-theme').onclick = () => $('s-theme-file').click();
+      if ($('s-theme-file')) $('s-theme-file').onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const raw = JSON.parse(await file.text());
+          const list = Array.isArray(raw.colors) ? raw.colors : [];
+          const bg = raw.bgCanvas || raw.bg || raw.background || list[0] || '#14161F';
+          const card = raw.bgCard || raw.card || raw.surface || list[1] || '#1F2230';
+          const accent = raw.accent || raw.primary || list[2] || '#00D4FF';
+          const accent2 = raw.accentSecondary || raw.accent2 || raw.secondary || list[3] || '#7C5CFF';
+          const pal = {
+            id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+            key: 'custom-' + Date.now(),
+            name: raw.name || file.name.replace(/\.json$/i, ''),
+            isLight: Boolean(raw.isLight),
+            bg, panel: raw.bgPanel || raw.panel || bg, card, elevated: raw.bgElevated || raw.elevated || card,
+            accent, accent2, text: raw.textPrimary || raw.text || (raw.isLight ? '#2A2D3D' : '#F0F4FF'),
+            muted: raw.textMuted || raw.muted || '#8E97AE'
+          };
+          const updated = [...(s.customThemes || []), pal];
+          await window.driftwall.saveSettings({ customThemes: updated, selectedCustomThemeID: pal.id });
+          showToast(`Imported palette "${pal.name}"`);
+          close();
+        } catch (err) {
+          showToast(`Invalid palette JSON: ${err.message}`);
+        }
+      };
     };
-    $('s-import-theme').onclick = () => $('s-theme-file').click();
-    $('s-theme-file').onchange = async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      try {
-        const raw = JSON.parse(await file.text());
-        const list = Array.isArray(raw.colors) ? raw.colors : [];
-        const bg = raw.bgCanvas || raw.bg || raw.background || list[0] || '#14161F';
-        const card = raw.bgCard || raw.card || raw.surface || list[1] || '#1F2230';
-        const accent = raw.accent || raw.primary || list[2] || '#00D4FF';
-        const accent2 = raw.accentSecondary || raw.accent2 || raw.secondary || list[3] || '#7C5CFF';
-        const pal = {
-          id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
-          key: 'custom-' + Date.now(),
-          name: raw.name || file.name.replace(/\.json$/i, ''),
-          isLight: Boolean(raw.isLight),
-          bg, panel: raw.bgPanel || raw.panel || bg, card, elevated: raw.bgElevated || raw.elevated || card,
-          accent, accent2, text: raw.textPrimary || raw.text || (raw.isLight ? '#2A2D3D' : '#F0F4FF'),
-          muted: raw.textMuted || raw.muted || '#8E97AE'
-        };
-        const updated = [...(state.settings.customThemes || []), pal];
-        await window.driftwall.saveSettings({ customThemes: updated, selectedCustomThemeID: pal.id });
-        showToast(`Imported palette "${pal.name}"`);
-        close();
-      } catch (err) {
-        showToast(`Invalid palette JSON: ${err.message}`);
-      }
-    };
-    $('s-save').onclick = () => {
-      const val = $('s-theme').value;
-      const isCustom = val.startsWith('custom:');
-      window.driftwall.saveSettings({
-        themeID: isCustom ? (state.settings.themeID || 'obsidian') : val,
-        selectedCustomThemeID: isCustom ? val.slice(7) : null,
-        syncPresetsToTheme: $('s-sync-theme').checked,
-        performanceProfile: $('s-perf').value,
-        keepRunningInTray: $('s-tray').checked,
-        pauseOnBattery: $('s-bat').checked,
-        autoCheckUpdates: $('s-upd').checked,
-        reduceMotion: $('s-reduce-motion').checked,
-        highContrast: $('s-high-contrast').checked,
-        largerControls: $('s-larger-controls').checked,
-        uiScale: Number($('s-ui-scale').value) || 1,
-        communityCatalogURL: $('s-comm').value.trim()
+
+    const renderSettings = () => {
+      const q = query.trim().toLowerCase();
+      const matched = q ? cats.filter(c => c.label.toLowerCase().includes(q) || c.kw.includes(q)) : cats.filter(c => c.id === activeCat);
+      const curCat = cats.find(c => c.id === activeCat) || cats[0];
+      const catButtons = cats.map(c => {
+        const hi = q ? matched.includes(c) : c.id === activeCat;
+        return `<button class="settings-cat${hi ? ' active' : ''}" data-cat="${c.id}">
+          <span class="cat-badge" style="background:${c.color}">${c.icon}</span>
+          <span>${c.label}</span>
+        </button>`;
+      }).join('');
+      const bodyHTML = matched.length
+        ? matched.map(c => `${q ? `<div class="nav-label" style="padding:2px 0">${c.label.toUpperCase()}</div>` : ''}${sectionHTML(c.id)}`).join('')
+        : `<div class="muted small" style="padding:40px 0;text-align:center">No settings match “${escapeHTML(query)}”</div>`;
+
+      const mc = $('modal-content');
+      mc.classList.add('settings-modal');
+      mc.innerHTML = `
+        <div class="settings-side">
+          <input id="s-search" class="settings-search" type="search" placeholder="Search settings…" value="${escapeHTML(query)}" aria-label="Search settings">
+          <div style="display:flex;flex-direction:column;gap:2px;flex:1;overflow-y:auto">${catButtons}</div>
+          <div class="muted small" style="padding:0 6px;font-family:ui-monospace,monospace">v${escapeHTML(state.version)}</div>
+        </div>
+        <div class="settings-main">
+          <div class="settings-head">
+            <span class="cat-badge" style="background:${q ? 'var(--accent)' : curCat.color};width:26px;height:26px">${q ? '⌕' : curCat.icon}</span>
+            <h3 style="font-size:16px">${q ? `Results for “${escapeHTML(query)}”` : curCat.label}</h3>
+            <div class="spacer"></div>
+            <button class="mini-btn" id="s-x" aria-label="Close settings">✕</button>
+          </div>
+          <div class="settings-body">${bodyHTML}</div>
+          <div class="settings-foot">
+            <div class="spacer"></div>
+            <button class="btn secondary" id="s-cancel">Cancel</button>
+            <button class="btn primary" id="s-save">Save</button>
+          </div>
+        </div>`;
+      $('modal-backdrop').classList.remove('hidden');
+
+      const searchEl = $('s-search');
+      searchEl.oninput = () => {
+        query = searchEl.value;
+        const pos = searchEl.selectionStart;
+        renderSettings();
+        const nextEl = $('s-search');
+        nextEl.focus();
+        try { nextEl.setSelectionRange(pos, pos); } catch {}
+      };
+      mc.querySelectorAll('[data-cat]').forEach(btn => {
+        btn.onclick = () => { activeCat = btn.dataset.cat; query = ''; renderSettings(); };
       });
-      close();
+      $('s-x').onclick = () => { applyActiveTheme(); close(); };
+      $('s-cancel').onclick = () => { applyActiveTheme(); close(); };
+      $('s-save').onclick = () => {
+        const isCustom = draft.themeVal.startsWith('custom:');
+        window.driftwall.saveSettings({
+          themeID: isCustom ? (s.themeID || 'obsidian') : draft.themeVal,
+          selectedCustomThemeID: isCustom ? draft.themeVal.slice(7) : null,
+          syncPresetsToTheme: draft.syncPresetsToTheme,
+          performanceProfile: draft.performanceProfile,
+          keepRunningInTray: draft.keepRunningInTray,
+          showMenuBarIcon: draft.showMenuBarIcon,
+          pauseOnBattery: draft.pauseOnBattery,
+          autoCheckUpdates: draft.autoCheckUpdates,
+          reduceMotion: draft.reduceMotion,
+          highContrast: draft.highContrast,
+          largerControls: draft.largerControls,
+          uiScale: draft.uiScale,
+          communityCatalogURL: draft.communityCatalogURL.trim()
+        });
+        close();
+      };
+      bindVisible();
     };
-  });
+    renderSettings();
+  };
 
   $('insp-title').onchange = () => {
     const it = selectedItem();

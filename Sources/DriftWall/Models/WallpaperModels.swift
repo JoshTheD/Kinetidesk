@@ -338,6 +338,7 @@ struct AppSettings: Codable, Equatable {
     var rotationShuffle: Bool = false
     var rotationScope: RotationScope = .favorites
     var keepRunningInMenuBar: Bool = true
+    var showMenuBarIcon: Bool = true
     var autoCheckUpdates: Bool = true
     var skippedUpdateVersion: String? = nil
     var communityCatalogURL: String = "https://raw.githubusercontent.com/JoshTheD/Kinetidesk/main/community/catalog.json"
@@ -382,6 +383,7 @@ struct AppSettings: Codable, Equatable {
         rotationShuffle = try c.decodeIfPresent(Bool.self, forKey: .rotationShuffle) ?? false
         rotationScope = try c.decodeIfPresent(RotationScope.self, forKey: .rotationScope) ?? .favorites
         keepRunningInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepRunningInMenuBar) ?? true
+        showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? true
         autoCheckUpdates = try c.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
         skippedUpdateVersion = try c.decodeIfPresent(String.self, forKey: .skippedUpdateVersion)
         communityCatalogURL = try c.decodeIfPresent(String.self, forKey: .communityCatalogURL)
