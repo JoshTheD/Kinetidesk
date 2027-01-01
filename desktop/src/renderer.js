@@ -819,11 +819,6 @@ function openWidgetCustomizer() {
     const inactive = WIDGET_DEFS.filter(w => !active.includes(w.id));
     const activeRows = active.map((id, i) => {
       const def = WIDGET_DEFS.find(w => w.id === id);
-      if (catId === 'safety') return `
-        <div class="settings-card">
-          <label class="field-row"><span>Show 18+ Community Wallpapers</span><input type="checkbox" id="s-mature" ${draft.showMatureContent ? 'checked' : ''}></label>
-          <div class="muted small">When off (default), 18+ and NSFW-tagged wallpapers are hidden from the Community Hub. Uploads are automatically scanned before submission with options for admin approval, 18+ tagging, or cancelling.</div>
-        </div>`;
       return `<div class="widget-row">
         <span>${escapeHTML(def ? def.label : id)}</span>
         <div class="spacer"></div>
@@ -1193,11 +1188,6 @@ function bindUI() {
       const curCat = cats.find(c => c.id === activeCat) || cats[0];
       const catButtons = cats.map(c => {
         const hi = q ? matched.includes(c) : c.id === activeCat;
-        if (catId === 'safety') return `
-        <div class="settings-card">
-          <label class="field-row"><span>Show 18+ Community Wallpapers</span><input type="checkbox" id="s-mature" ${draft.showMatureContent ? 'checked' : ''}></label>
-          <div class="muted small">When off (default), 18+ and NSFW-tagged wallpapers are hidden from the Community Hub. Uploads are automatically scanned before submission with options for admin approval, 18+ tagging, or cancelling.</div>
-        </div>`;
       return `<button class="settings-cat${hi ? ' active' : ''}" data-cat="${c.id}">
           <span class="cat-badge" style="background:${c.color}">${c.icon}</span>
           <span>${c.label}</span>
