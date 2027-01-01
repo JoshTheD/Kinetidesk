@@ -1,0 +1,63 @@
+# Maintainer: JoshTheD <JoshTheD@users.noreply.github.com>
+# Compatible with Arch Linux, CachyOS, EndeavourOS, Manjaro, Garuda & Arch derivatives.
+pkgname=kinetidesk-bin
+pkgver=1.3.3
+pkgrel=1
+pkgdesc="Live GIF & HTML5 wallpaper studio inspired by Wallpaper Engine"
+arch=('x86_64')
+url="https://github.com/JoshTheD/Kinetidesk"
+license=('MIT')
+depends=(
+  'gtk3'
+  'nss'
+  'alsa-lib'
+  'libxss'
+  'libxtst'
+  'libnotify'
+  'xdg-utils'
+  'at-spi2-core'
+  'libdrm'
+  'mesa'
+)
+optdepends=(
+  'libappindicator-gtk3: system tray icon support on GNOME/KDE/Hyprland'
+  'xdotool: improved X11 desktop window layering'
+  'hyprland: Wayland compositor support'
+)
+provides=('kinetidesk' 'kinetidesk-desktop')
+conflicts=('kinetidesk' 'kinetidesk-desktop')
+options=('!strip')
+source=("KinetiDesk-v${pkgver}-Linux-x64.tar.gz::https://github.com/JoshTheD/Kinetidesk/releases/download/v${pkgver}/KinetiDesk-v${pkgver}-Linux-x64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  local srcdir_app
+  srcdir_app="$(find "$srcdir" -maxdepth 1 -mindepth 1 -type d -name 'KinetiDesk*' | head -n 1)"
+  if [ -z "$srcdir_app" ]; then
+    srcdir_app="$srcdir"
+  fi
+
+  install -dm755 "$pkgdir/opt/kinetidesk"
+  cp -a "$srcdir_app"/. "$pkgdir/opt/kinetidesk/"
+
+  install -dm755 "$pkgdir/usr/bin"
+  ln -sf /opt/kinetidesk/kinetidesk-desktop "$pkgdir/usr/bin/kinetidesk"
+  ln -sf /opt/kinetidesk/kinetidesk-desktop "$pkgdir/usr/bin/kinetidesk-desktop"
+
+  if [ -f "$pkgdir/opt/kinetidesk/resources/app.asar" ] && [ -f "$srcdir_app/resources/icon.png" ]; then
+    install -Dm644 "$srcdir_app/resources/icon.png" "$pkgdir/usr/share/pixmaps/kinetidesk.png"
+  fi
+
+  install -Dm644 /dev/stdin "$pkgdir/usr/share/applications/kinetidesk.desktop" <<EOF
+[Desktop Entry]
+Name=KinetiDesk
+Comment=Live GIF & HTML5 wallpaper studio inspired by Wallpaper Engine
+Exec=/usr/bin/kinetidesk --ozone-platform-hint=auto %U
+Terminal=false
+Type=Application
+Icon=kinetidesk
+Categories=Utility;Graphics;
+StartupWMClass=KinetiDesk
+Keywords=wallpaper;gif;live;desktop;animated;
+EOF
+}

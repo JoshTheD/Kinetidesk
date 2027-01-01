@@ -7,7 +7,7 @@ A cross-platform live wallpaper studio for **macOS, Windows, and Linux** inspire
 Go to the [Releases page](https://github.com/JoshTheD/Kinetidesk/releases/latest) and download the build for your operating system:
 
 ### macOS (Apple Silicon `arm64`, macOS 14+)
-1. Download **`KinetiDesk-v1.3.2-macOS-arm64.zip`**.
+1. Download **`KinetiDesk-v1.3.3-macOS-arm64.zip`**.
 2. Double-click the zip in `Downloads` to extract **`KinetiDesk.app`**.
 3. Drag **`KinetiDesk.app`** into **`Applications`**.
 4. First launch (ad-hoc signed, not Apple-notarized):
@@ -20,23 +20,62 @@ Go to the [Releases page](https://github.com/JoshTheD/Kinetidesk/releases/latest
 5. Closing the studio window keeps your wallpaper running in the **menu bar**; clicking the Dock icon reopens it.
 
 ### Windows (`x64`, Windows 10/11)
-1. Download **`KinetiDesk-v1.3.2-Windows-x64-Setup.exe`** (installer) or **`KinetiDesk-v1.3.2-Windows-x64.zip`** (portable).
+1. Download **`KinetiDesk-v1.3.3-Windows-x64-Setup.exe`** (installer) or **`KinetiDesk-v1.3.3-Windows-x64.zip`** (portable).
 2. Run the installer (if SmartScreen appears, click **More info → Run anyway**).
 3. Launch **KinetiDesk** from the Start Menu or Desktop shortcut. It automatically attaches to the Windows desktop layer (`WorkerW`) behind your desktop icons and minimizes to the **system tray** when closed.
 
-### Linux (`x64`, X11 / Desktop environments)
-1. Download **`KinetiDesk-v1.3.2-Linux-x86_64.AppImage`** (universal) or **`KinetiDesk-v1.3.2-Linux-amd64.deb`** (Ubuntu/Debian).
-2. **AppImage:**
-   ```bash
-   chmod +x KinetiDesk-v1.3.2-Linux-x86_64.AppImage
-   ./KinetiDesk-v1.3.2-Linux-x86_64.AppImage
-   ```
-   **Debian/Ubuntu (`.deb`):**
-   ```bash
-   sudo dpkg -i KinetiDesk-v1.3.2-Linux-amd64.deb
-   kinetidesk-desktop
-   ```
-3. KinetiDesk uses the native X11 `desktop` window layer and keeps running in the **system tray** when closed.
+### Linux (`x64` — Arch, CachyOS, Fedora, openSUSE, Ubuntu/Debian & More)
+
+#### One-Command Auto-Installer (Recommended)
+Automatically detects your distro via `/etc/os-release` and installs the right native package (`.pacman`, `.rpm`, `.deb`, or portable `.tar.gz`):
+```bash
+curl -fsSL https://raw.githubusercontent.com/JoshTheD/Kinetidesk/main/scripts/install_linux.sh | bash
+```
+
+#### Arch Linux / CachyOS / EndeavourOS / Manjaro / Garuda
+- **Native `.pacman` package (no FUSE required):**
+  Download **`KinetiDesk-v1.3.3-Linux-x64.pacman`** and run:
+  ```bash
+  sudo pacman -U KinetiDesk-v1.3.3-Linux-x64.pacman
+  ```
+- **AUR-style `PKGBUILD` (build locally with `makepkg`):**
+  ```bash
+  cd desktop/packaging/arch
+  makepkg -si
+  ```
+
+#### Fedora / Nobara / Bazzite / openSUSE (`.rpm`)
+Download **`KinetiDesk-v1.3.3-Linux-x64.rpm`** and run:
+```bash
+# Fedora / Nobara
+sudo dnf install ./KinetiDesk-v1.3.3-Linux-x64.rpm
+
+# openSUSE
+sudo zypper install --allow-unsigned-rpm ./KinetiDesk-v1.3.3-Linux-x64.rpm
+```
+
+#### Ubuntu / Debian / Linux Mint / Pop!_OS (`.deb`)
+Download **`KinetiDesk-v1.3.3-Linux-amd64.deb`** and run:
+```bash
+sudo apt install ./KinetiDesk-v1.3.3-Linux-amd64.deb
+```
+
+#### Universal (`AppImage` / portable `tar.gz`)
+- **AppImage:**
+  ```bash
+  chmod +x KinetiDesk-v1.3.3-Linux-x86_64.AppImage
+  ./KinetiDesk-v1.3.3-Linux-x86_64.AppImage
+  ```
+  *(On Arch/CachyOS without `fuse2`: install `fuse2` or run with `--appimage-extract-and-run`.)*
+- **Portable `.tar.gz` (NixOS, Void, Gentoo, Alpine, etc.):**
+  Extract `KinetiDesk-v1.3.3-Linux-x64.tar.gz` and run `./kinetidesk-desktop`.
+
+#### Wayland & X11 Compositor Notes
+- **X11 (XFCE, Cinnamon, MATE, i3, Plasma X11):** Uses native X11 `desktop` window layering behind icons automatically.
+- **Wayland (CachyOS / KDE Plasma 6, GNOME, Hyprland, Sway):** KinetiDesk auto-enables Ozone Wayland (`--ozone-platform-hint=auto`) and displays your detected distro & session in **Settings**. Because Wayland isolates desktop layers per compositor:
+  - **Hyprland:** Add a window rule matching `class:^(KinetiDesk)$` if you want the studio tiled/floating on a specific workspace.
+  - **KDE Plasma 6 / GNOME / CachyOS:** Use **System Settings → Window Rules** (or an X11 session for true behind-icons desktop attachment).
+- KinetiDesk keeps running in the **system tray** when closed (install `libappindicator-gtk3` on minimal Arch/CachyOS setups if the tray icon doesn't appear).
 
 > **Pick a preset or create your own!** All platforms include the same 6 built-in presets, the **GIF Design Studio**, and the shared **Community Hub** synced across macOS, Windows, and Linux users.
 

@@ -1,7 +1,7 @@
 {
   "name": "kinetidesk-desktop",
-  "version": "1.3.2",
-  "description": "KinetiDesk live wallpaper studio for Windows and Linux — animated GIFs and live web pages inspired by Wallpaper Engine.",
+  "version": "1.3.3",
+  "description": "KinetiDesk live wallpaper studio for Windows and Linux (Arch, CachyOS, Fedora, Debian/Ubuntu) — animated GIFs and live web pages inspired by Wallpaper Engine.",
   "main": "src/main.js",
   "author": "JoshTheD <JoshTheD@users.noreply.github.com>",
   "homepage": "https://github.com/JoshTheD/Kinetidesk",
@@ -14,7 +14,7 @@
     "start": "electron .",
     "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check src/gif-encoder.js",
     "build:win": "electron-builder --win nsis zip --x64",
-    "build:linux": "electron-builder --linux AppImage deb --x64"
+    "build:linux": "electron-builder --linux AppImage deb pacman rpm tar.gz --x64"
   },
   "devDependencies": {
     "electron": "^35.2.0",
@@ -63,11 +63,31 @@
       "icon": "build/icon.png",
       "category": "Utility",
       "maintainer": "JoshTheD",
+      "synopsis": "Live GIF & HTML5 wallpaper studio inspired by Wallpaper Engine",
+      "desktop": {
+        "entry": {
+          "Name": "KinetiDesk",
+          "Comment": "Live GIF & HTML5 wallpaper studio inspired by Wallpaper Engine",
+          "Categories": "Utility;Graphics;",
+          "StartupWMClass": "KinetiDesk",
+          "Keywords": "wallpaper;gif;live;desktop;animated;"
+        }
+      },
       "target": [
         { "target": "AppImage", "arch": ["x64"] },
-        { "target": "deb", "arch": ["x64"] }
+        { "target": "deb", "arch": ["x64"] },
+        { "target": "pacman", "arch": ["x64"] },
+        { "target": "rpm", "arch": ["x64"] },
+        { "target": "tar.gz", "arch": ["x64"] }
       ],
       "artifactName": "KinetiDesk-v${version}-Linux-${arch}.${ext}"
+    },
+    "pacman": {
+      "depends": ["gtk3", "nss", "alsa-lib", "libxss", "libxtst", "libnotify", "xdg-utils"],
+      "compression": "xz"
+    },
+    "rpm": {
+      "depends": ["gtk3", "nss", "alsa-lib", "libXScrnSaver", "libXtst", "libnotify", "xdg-utils"]
     }
   }
 }

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Optional existing GitHub release tag to attach builds to (e.g. v1.1.2)'
+        description: 'Optional existing GitHub release tag to attach builds to (e.g. v1.3.3)'
         required: false
         type: string
 
@@ -37,6 +37,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+
+      - name: Install Linux packaging tools (rpm, bsdtar/libarchive)
+        if: matrix.platform_name == 'linux-x64'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm libarchive-tools
 
       - name: Install desktop dependencies
         working-directory: desktop
@@ -79,6 +83,9 @@ jobs:
             desktop/dist/*.zip
             desktop/dist/*.AppImage
             desktop/dist/*.deb
+            desktop/dist/*.pacman
+            desktop/dist/*.rpm
+            desktop/dist/*.tar.gz
           if-no-files-found: error
 
       - name: Attach assets to GitHub Release
@@ -91,5 +98,8 @@ jobs:
             desktop/dist/*.zip
             desktop/dist/*.AppImage
             desktop/dist/*.deb
+            desktop/dist/*.pacman
+            desktop/dist/*.rpm
+            desktop/dist/*.tar.gz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

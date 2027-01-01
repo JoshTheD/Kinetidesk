@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.2' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.3' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -83,7 +83,7 @@ function renderAll() {
 
   // Theme & Status
   applyActiveTheme();
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.2'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.3'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   renderSidebarWidgets();
@@ -918,6 +918,7 @@ function bindUI() {
       </select>
     </label>
     <label class="field">Community Catalog URL<input id="s-comm" value="${escapeHTML(state.settings.communityCatalogURL || '')}"></label>
+    ${state.linuxInfo ? `<div class="muted small" style="padding:6px 8px;border-radius:8px;background:var(--card);border:1px solid var(--border)"><strong>Linux:</strong> ${escapeHTML(state.linuxInfo.prettyName)} • ${escapeHTML(state.linuxInfo.desktop)} (${escapeHTML(state.linuxInfo.sessionType)})</div>` : ''}
     <div class="row">
       <button class="btn secondary" id="s-check-upd">Check Updates</button>
       <div class="spacer"></div>

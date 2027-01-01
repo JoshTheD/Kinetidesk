@@ -12,6 +12,34 @@ const REPO_NAME = 'Kinetidesk';
 const DEFAULT_COMMUNITY_URL = `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/main/community/catalog.json`;
 const ALL_DISPLAYS_KEY = 'ALL';
 
+function detectLinuxEnvironment() {
+  if (process.platform !== 'linux') return null;
+  let id = 'linux', idLike = '', prettyName = 'Linux';
+  try {
+    const raw = fs.readFileSync('/etc/os-release', 'utf8');
+    const get = (key) => {
+      const m = raw.match(new RegExp(`^${key}=["']?([^"'\\n]+)["']?$`, 'm'));
+      return m ? m[1] : '';
+    };
+    id = get('ID') || id;
+    idLike = get('ID_LIKE') || '';
+    prettyName = get('PRETTY_NAME') || id;
+  } catch {}
+  const sessionType = (process.env.XDG_SESSION_TYPE || (process.env.WAYLAND_DISPLAY ? 'wayland' : 'x11')).toLowerCase();
+  const isWayland = sessionType === 'wayland' || Boolean(process.env.WAYLAND_DISPLAY);
+  const desktop = process.env.HYPRLAND_INSTANCE_SIGNATURE ? 'Hyprland'
+    : process.env.SWAYSOCK ? 'Sway'
+    : (process.env.XDG_CURRENT_DESKTOP || process.env.DESKTOP_SESSION || 'Desktop');
+  const isArchFamily = /\b(arch|cachyos|endeavouros|manjaro|garuda|steamos|artix)\b/i.test(`${id} ${idLike}`);
+  return { id, idLike, prettyName, sessionType, isWayland, desktop, isArchFamily };
+}
+
+const LINUX_INFO = detectLinuxEnvironment();
+if (LINUX_INFO && LINUX_INFO.isWayland) {
+  app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
+  app.commandLine.appendSwitch('enable-features', 'WaylandWindowDecorations');
+}
+
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
@@ -236,7 +264,8 @@ function buildStatePayload() {
     displays: getDisplays(),
     isPaused: isEffectivelyPaused(),
     version: app.getVersion(),
-    platform: process.platform
+    platform: process.platform,
+    linuxInfo: LINUX_INFO
   };
 }
 
@@ -276,13 +305,14 @@ function createDesktopWindow(display) {
     }
   };
 
-  if (process.platform === 'linux') {
+  if (process.platform === 'linux' && !(LINUX_INFO && LINUX_INFO.isWayland)) {
     winOpts.type = 'desktop';
   }
 
   const win = new BrowserWindow(winOpts);
   win.setIgnoreMouseEvents(true, { forward: false });
   win.loadFile(path.join(__dirname, 'wallpaper.html'));
+  win.on('closed', () => desktopWindows.delete(id));
 
   win.once('ready-to-show', () => {
     win.showInactive();
@@ -848,6 +878,7 @@ if (!singleLock) {
 
   app.whenReady().then(() => {
     loadData();
+    try { isOnBattery = powerMonitor.isOnBatteryPower(); } catch {}
     setupTray();
     createMainWindow();
     syncDesktopWindows();
