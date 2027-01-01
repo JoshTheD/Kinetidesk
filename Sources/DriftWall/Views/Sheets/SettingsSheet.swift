@@ -83,7 +83,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .safety:
             return "safety age rating 18+ mature nsfw nudity explicit filter moderation admin approval hide show adult"
         case .updates:
-            return "updates check version github releases auto community catalog url sync"
+            return "updates check version github releases auto community api worker r2 server upload direct catalog url sync"
         case .storage:
             return "storage cache folder media reveal clean unused disk space"
         }
@@ -674,7 +674,36 @@ struct SettingsSheet: View {
             }
             Divider().background(DWTheme.border)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Community Catalog URL")
+                Text("Community API URL (Direct In-App Uploads)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(DWTheme.textSecondary)
+                HStack(spacing: 6) {
+                    TextField("https://kinetidesk-community-api.<you>.workers.dev", text: binding(\.communityAPIBaseURL))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(DWTheme.textPrimary)
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(DWTheme.bgPanel))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(DWTheme.border, lineWidth: 0.8))
+                    Button("Test") {
+                        Task { @MainActor in
+                            do {
+                                let h = try await community.checkHealth()
+                                store.showToast("Connected! Max upload: \(h.maxUploadMB ?? 100) MB")
+                            } catch {
+                                store.showToast(error.localizedDescription)
+                            }
+                        }
+                    }
+                    .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                }
+                Text("Leave blank to fall back to the read-only catalog URL below. See community-api/README.md for the free 2-minute Cloudflare setup.")
+                    .font(.system(size: 10))
+                    .foregroundColor(DWTheme.textMuted)
+            }
+            Divider().background(DWTheme.border)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Fallback Catalog URL")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundColor(DWTheme.textSecondary)
                 HStack(spacing: 6) {

@@ -17,6 +17,7 @@ struct CommunityView: View {
     @State private var formatFilter: FileFormatFilter = .any
     @State private var resolutionFilter: ResolutionFilter = .any
     @State private var authorFilter: String = ""
+    @State private var showingModeration: Bool = false
 
     private let colorSwatches: [(name: String, hex: String)] = [
         ("Cyan", "#00D4FF"), ("Blue", "#3B82F6"), ("Purple", "#9333EA"),
@@ -135,9 +136,16 @@ struct CommunityView: View {
                 .disabled(community.isLoading)
 
                 Button {
+                    showingModeration = true
+                } label: {
+                    Label("Review Queue", systemImage: "shield.lefthalf.filled")
+                }
+                .buttonStyle(DWSecondaryButtonStyle(compact: true))
+
+                Button {
                     onShareItem()
                 } label: {
-                    Label("Share GIF", systemImage: "square.and.arrow.up")
+                    Label("Upload", systemImage: "arrow.up.circle.fill")
                 }
                 .buttonStyle(DWPrimaryButtonStyle(compact: true))
             }
@@ -379,14 +387,18 @@ struct CommunityView: View {
                 community.refresh()
             }
         }
+        .sheet(isPresented: $showingModeration) {
+            AdminModerationSheet(store: store, community: community)
+        }
     }
 
     private var syncSubtitle: String {
-        if community.isLoading { return "Syncing shared GitHub catalog…" }
+        if community.isLoading { return community.isDirectAPIConfigured ? "Syncing live community…" : "Syncing catalog…" }
         if let date = community.lastSynced {
-            return "\(community.items.count) wallpapers • Synced \(date.formatted(date: .omitted, time: .shortened))"
+            let src = community.usingDirectAPI ? "Direct API" : "Public Catalog"
+            return "\(community.items.count) wallpapers • \(src) • Synced \(date.formatted(date: .omitted, time: .shortened))"
         }
-        return "\(community.items.count) cached • Syncs across all KinetiDesk users"
+        return "\(community.items.count) cached • Syncs across macOS, Windows & Linux"
     }
 
     @ViewBuilder
@@ -417,7 +429,7 @@ struct CommunityView: View {
                 )
 
                 HStack(spacing: 5) {
-                    DWBadge(text: item.kind.label, color: item.kind == .gif ? DWTheme.accent : DWTheme.accentSecondary)
+                    DWBadge(text: item.kind.label, color: item.kind == .video ? Color(hex: "#FF9F38") : (item.kind == .image ? DWTheme.success : (item.kind == .gif ? DWTheme.accent : DWTheme.accentSecondary)))
                     DWBadge(text: item.resolutionLabel, color: .white.opacity(0.75))
                     if item.isMature {
                         DWBadge(text: "18+", color: DWTheme.danger, solid: true)

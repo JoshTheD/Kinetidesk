@@ -129,6 +129,7 @@ function defaultSettings() {
     showAdvancedSearch: false,
     autoCheckUpdates: true,
     communityCatalogURL: DEFAULT_COMMUNITY_URL,
+    communityAPIBaseURL: '',
     authorName: '',
     themeID: 'obsidian',
     selectedCustomThemeID: null,
@@ -915,34 +916,120 @@ ipcMain.handle('dw:open-external', (_e, url) => {
   } catch {}
   return false;
 });
-ipcMain.handle('dw:community-fetch', async () => {
+function normalizedCommunityAPI(override) {
+  return String(override !== undefined ? override : (settings.communityAPIBaseURL || '')).trim().replace(/\/+$/, '');
+}
+function inferMediaExt(urlStr, kind) {
   try {
-    const buf = await fetchBuffer(settings.communityCatalogURL || DEFAULT_COMMUNITY_URL);
+    const ext = path.extname(new URL(urlStr).pathname).toLowerCase().replace('.', '');
+    if (ext) return ext;
+  } catch {}
+  if (kind === 'video') return 'mp4';
+  if (kind === 'image') return 'png';
+  return 'gif';
+}
+function mimeForExt(ext) {
+  const m = {
+    gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/x-m4v', webm: 'video/webm',
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', heic: 'image/heic'
+  };
+  return m[ext] || 'application/octet-stream';
+}
+
+ipcMain.handle('dw:community-fetch', async () => {
+  const api = normalizedCommunityAPI();
+  const target = api ? `${api}/api/catalog` : (settings.communityCatalogURL || DEFAULT_COMMUNITY_URL);
+  try {
+    const buf = await fetchBuffer(target);
     const catalog = JSON.parse(buf.toString('utf8'));
     fs.writeFileSync(communityCacheFile(), JSON.stringify(catalog, null, 2));
-    return { ok: true, items: catalog.items || [], updatedAt: catalog.updatedAt || null };
+    return { ok: true, direct: Boolean(api), items: catalog.items || [], updatedAt: catalog.updatedAt || null };
   } catch (err) {
     if (fs.existsSync(communityCacheFile())) {
       const cached = JSON.parse(fs.readFileSync(communityCacheFile(), 'utf8'));
-      return { ok: true, cached: true, items: cached.items || [], error: err.message };
+      return { ok: true, cached: true, direct: Boolean(api), items: cached.items || [], error: err.message };
     }
-    return { ok: false, items: [], error: err.message };
+    return { ok: false, direct: Boolean(api), items: [], error: err.message };
   }
 });
+ipcMain.handle('dw:community-health', async (_e, baseURL) => {
+  const api = normalizedCommunityAPI(baseURL);
+  if (!api) return { ok: false, error: 'Enter a valid Worker URL first.' };
+  try {
+    const res = await fetch(`${api}/api/health`);
+    const data = await res.json();
+    if (!res.ok || !data.ok) return { ok: false, error: data.error || `HTTP ${res.status}` };
+    return data;
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('dw:community-upload', async (_e, payload) => {
+  const api = normalizedCommunityAPI();
+  if (!api) throw new Error('Community API URL is not configured. Set it in Settings → Updates.');
+  const form = new FormData();
+  form.set('title', payload.title || 'Community Wallpaper');
+  form.set('author', payload.author || 'Community');
+  form.set('description', payload.description || '');
+  form.set('tags', Array.isArray(payload.tags) ? payload.tags.join(',') : (payload.tags || 'community'));
+  form.set('ageRating', payload.ageRating === '18+' ? '18+' : 'everyone');
+  form.set('requestApproval', payload.requestApproval ? '1' : '0');
+  form.set('dominantColors', JSON.stringify(payload.dominantColors || []));
+  form.set('safetyReasons', JSON.stringify(payload.safetyReasons || []));
+  if (payload.width) form.set('width', String(payload.width));
+  if (payload.height) form.set('height', String(payload.height));
+  if (payload.bytes && payload.fileName) {
+    const ext = path.extname(payload.fileName).toLowerCase().replace('.', '');
+    const blob = new Blob([Buffer.from(payload.bytes)], { type: mimeForExt(ext) });
+    form.set('file', blob, payload.fileName);
+  } else if (payload.directURL) {
+    form.set('directURL', payload.directURL);
+  } else {
+    throw new Error('Choose a file or enter a direct media URL.');
+  }
+  const res = await fetch(`${api}/api/upload`, { method: 'POST', body: form });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) throw new Error(data.error || `Upload failed (HTTP ${res.status})`);
+  return data;
+});
+ipcMain.handle('dw:community-admin-pending', async (_e, adminKey) => {
+  const api = normalizedCommunityAPI();
+  if (!api) throw new Error('Configure Community API URL in Settings first.');
+  const res = await fetch(`${api}/api/admin/pending`, { headers: { 'X-Admin-Key': String(adminKey || '') } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data.items || [];
+});
+ipcMain.handle('dw:community-admin-moderate', async (_e, id, action, adminKey) => {
+  const api = normalizedCommunityAPI();
+  if (!api) throw new Error('Configure Community API URL in Settings first.');
+  const res = await fetch(`${api}/api/admin/moderate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Admin-Key': String(adminKey || '') },
+    body: JSON.stringify({ id, action })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+});
 ipcMain.handle('dw:community-install', async (_e, commItem) => {
-  if (commItem.kind === 'gif') {
+  if (commItem.kind === 'gif' || commItem.kind === 'video' || commItem.kind === 'image') {
     const buf = await fetchBuffer(commItem.url);
-    const destName = `${crypto.randomUUID()}.gif`;
+    const ext = inferMediaExt(commItem.url, commItem.kind);
+    const destName = `${crypto.randomUUID()}.${ext}`;
     fs.writeFileSync(path.join(mediaDir(), destName), buf);
     const item = {
       id: crypto.randomUUID(),
       title: commItem.title,
-      kind: 'gif',
+      kind: commItem.kind,
       source: destName,
       isBundledPreset: false,
       isLocalFile: true,
       isFavorite: false,
       tags: Array.from(new Set([...(commItem.tags || []), 'community', `community:${commItem.id}`])),
+      width: commItem.width || null,
+      height: commItem.height || null,
+      dominantColors: Array.isArray(commItem.dominantColors) ? commItem.dominantColors : [],
       dateAdded: new Date().toISOString(),
       adjustments: defaultAdjustments(false)
     };

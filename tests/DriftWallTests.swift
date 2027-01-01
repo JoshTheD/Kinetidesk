@@ -694,10 +694,25 @@ private func runNewFeatureTests() {
           WallpaperKind.image.isStill && !WallpaperKind.image.isAnimated)
 
     a11yStore.settings.showAdvancedSearch = true
+    a11yStore.settings.communityAPIBaseURL = "https://kinetidesk-community.example.workers.dev/"
     a11yStore.saveSettings()
     let advReloaded = WallpaperStore(baseDirectoryURL: a11yDir, seedPresets: false)
     check("Advanced search toggle persists across reloads/updates",
           advReloaded.settings.showAdvancedSearch == true)
+    check("Community API URL persists and enables direct mode",
+          advReloaded.settings.communityAPIBaseURL == "https://kinetidesk-community.example.workers.dev/" &&
+          CommunityService(store: advReloaded).isDirectAPIConfigured &&
+          CommunityService(store: advReloaded).normalizedAPIBaseURL == "https://kinetidesk-community.example.workers.dev")
+
+    let pendingJSON = """
+    {"id":"vid-1","title":"Sunset MP4","author":"Tester","kind":"video","url":"https://example.workers.dev/api/media/vid-1.mp4","tags":["sunset"],"ageRating":"18+","fileSizeBytes":23068672,"dominantColors":["#FF5E99"],"status":"pending","moderationReasons":["High skin-tone ratio"]}
+    """.data(using: .utf8)!
+    let decodedPending = try? JSONDecoder().decode(CommunityWallpaper.self, from: pendingJSON)
+    check("CommunityWallpaper decodes pending 22MB video & moderation metadata",
+          decodedPending?.kind == .video &&
+          decodedPending?.status == "pending" &&
+          decodedPending?.fileSizeBytes == 23068672 &&
+          decodedPending?.moderationReasons?.count == 1)
 }
 
 @main

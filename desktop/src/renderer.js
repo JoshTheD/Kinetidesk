@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.4.0' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.5.0' };
 const staticGIFThumbCache = new Map();
 let renderRAF = null;
 let searchDebounce = null;
@@ -121,7 +121,7 @@ function renderAll() {
 
   // Theme & Status
   applyActiveTheme();
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.4.0'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.5.0'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   renderSidebarWidgets();
@@ -485,11 +485,12 @@ function makeSelect(label, val, options, onChange) {
 // MARK: - Community
 
 async function syncCommunity() {
-  $('comm-status').textContent = 'Syncing shared GitHub catalog…';
+  $('comm-status').textContent = state.settings.communityAPIBaseURL ? 'Syncing live community…' : 'Syncing public catalog…';
   const res = await window.driftwall.fetchCommunity();
   if (res.ok) {
     communityItems = res.items || [];
-    $('comm-status').textContent = `${communityItems.length} wallpapers${res.cached ? ' (cached)' : ' • Synced live'}`;
+    const src = res.direct ? 'Direct API' : 'Public Catalog';
+    $('comm-status').textContent = `${communityItems.length} wallpapers • ${src}${res.cached ? ' (cached)' : ' • Synced'}`;
     renderAll();
   } else {
     $('comm-status').textContent = `Sync failed: ${res.error}`;
@@ -1158,10 +1159,78 @@ function bindUI() {
   if ($('comm-rating')) $('comm-rating').onchange = () => { commRatingFilter = $('comm-rating').value; renderCommunity(); };
   if ($('comm-motion')) $('comm-motion').onchange = () => { commMotion = $('comm-motion').value; renderCommunity(); };
   $('btn-comm-sync').onclick = () => syncCommunity();
+  if ($('btn-comm-review')) $('btn-comm-review').onclick = () => {
+    let adminKey = '';
+    const renderQueue = (close, itemsList = null, errMsg = '') => {
+      if (!state.settings.communityAPIBaseURL) {
+        $('modal-content').innerHTML = `
+          <h3>Moderation Queue</h3>
+          <p class="muted small">Connect your Community API URL in Settings → Updates first to review flagged submissions inside the app.</p>
+          <div class="row"><div class="spacer"></div><button class="btn primary" id="mq-close">Close</button></div>`;
+        $('mq-close').onclick = close;
+        return;
+      }
+      if (itemsList === null) {
+        $('modal-content').innerHTML = `
+          <h3>Moderation Queue</h3>
+          <p class="muted small">Enter your Worker ADMIN_KEY (kept in memory only — never saved to disk).</p>
+          <label class="field">Admin Key<input id="mq-key" type="password" value="${escapeHTML(adminKey)}" placeholder="ADMIN_KEY"></label>
+          ${errMsg ? `<div class="small" style="color:var(--danger)">${escapeHTML(errMsg)}</div>` : ''}
+          <div class="row"><div class="spacer"></div><button class="btn secondary" id="mq-close">Cancel</button><button class="btn primary" id="mq-load">Load Queue</button></div>`;
+        $('mq-close').onclick = close;
+        $('mq-load').onclick = async () => {
+          adminKey = $('mq-key').value.trim();
+          try {
+            const list = await window.driftwall.pendingCommunity(adminKey);
+            renderQueue(close, list);
+          } catch (err) {
+            renderQueue(close, null, err.message);
+          }
+        };
+        return;
+      }
+      const rows = itemsList.length
+        ? itemsList.map(it => `<div class="settings-card" style="padding:10px;gap:6px">
+            <div class="row"><strong>${escapeHTML(it.title)}</strong><span class="badge ${it.kind}">${it.kind.toUpperCase()}</span></div>
+            <div class="muted small">by ${escapeHTML(it.author || 'Community')}</div>
+            ${(it.moderationReasons || []).length ? `<div class="small" style="color:var(--warning)">${it.moderationReasons.map(r => '• ' + escapeHTML(r)).join('<br>')}</div>` : ''}
+            <div class="row">
+              <button class="btn primary" data-act="approve:${escapeHTML(it.id)}">Approve</button>
+              <button class="btn secondary" data-act="approve18:${escapeHTML(it.id)}">Approve 18+</button>
+              <div class="spacer"></div>
+              <button class="btn danger" data-act="reject:${escapeHTML(it.id)}">Reject</button>
+            </div>
+          </div>`).join('')
+        : '<div class="muted small" style="padding:20px 0;text-align:center">All caught up — no pending submissions!</div>';
+      $('modal-content').innerHTML = `
+        <h3>Moderation Queue (${itemsList.length})</h3>
+        <div style="max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:8px">${rows}</div>
+        <div class="row"><button class="btn secondary" id="mq-ref">Refresh</button><div class="spacer"></div><button class="btn primary" id="mq-close">Done</button></div>`;
+      $('mq-close').onclick = close;
+      $('mq-ref').onclick = async () => {
+        try { renderQueue(close, await window.driftwall.pendingCommunity(adminKey)); }
+        catch (err) { renderQueue(close, null, err.message); }
+      };
+      $('modal-content').querySelectorAll('[data-act]').forEach(btn => {
+        btn.onclick = async () => {
+          const [action, id] = btn.dataset.act.split(':');
+          try {
+            await window.driftwall.moderateCommunity(id, action, adminKey);
+            const next = itemsList.filter(x => x.id !== id);
+            renderQueue(close, next);
+            if (action !== 'reject') syncCommunity();
+          } catch (err) { showToast(err.message); }
+        };
+      });
+    };
+    showModal('<h3>Moderation Queue</h3>', (close) => renderQueue(close));
+  };
   $('btn-comm-share').onclick = () => showModal(`
-    <h3>Share Wallpaper to Community</h3>
-    <p class="muted small">Supports GIF, MP4, MOV, WebM, PNG, JPG & WebP. Auto-extracts colors & scans safety.</p>
+    <h3>Upload to Community</h3>
+    <p class="muted small">Direct in-app upload up to 100 MB (GIF, MP4, MOV, WebM, PNG, JPG, WebP, HEIC).</p>
+    ${!state.settings.communityAPIBaseURL ? `<div class="small" style="padding:9px;border-radius:8px;border:1px solid var(--accent-border);background:var(--card)"><strong>One-time setup:</strong> Deploy the included <code>community-api/</code> Cloudflare Worker (free 10 GB R2, 100 MB files) and paste the URL in <strong>Settings → Updates</strong>.</div>` : ''}
     <label class="field">Title<input id="sh-title" placeholder="Aurora Loop"></label>
+    <label class="field">Author<input id="sh-author" value="${escapeHTML(state.settings.authorName || '')}" placeholder="Your name or @handle"></label>
     <label class="field">Tags (comma separated)<input id="sh-tags" value="community"></label>
     <label class="field">Age Rating
       <select id="sh-rating">
@@ -1169,25 +1238,23 @@ function bindUI() {
         <option value="18+">18+ (Mature)</option>
       </select>
     </label>
-    <label class="field">Choose Your Own File (or leave empty for URL)<input id="sh-file" type="file" accept="image/*,video/*,.gif,.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp"></label>
+    <label class="field">Choose File (up to 100 MB)<input id="sh-file" type="file" accept="image/*,video/*,.gif,.mp4,.mov,.m4v,.webm,.png,.jpg,.jpeg,.webp,.heic"></label>
+    <div id="sh-meta" class="muted small"></div>
     <label class="field">Or Direct Media URL<input id="sh-url" placeholder="https://example.com/wallpaper.mp4"></label>
     <div id="sh-colors" class="row" style="justify-content:flex-start;gap:5px"></div>
-    <div class="muted small" style="padding:8px;border-radius:8px;background:var(--card);border:1px solid var(--border)">
-      <strong>GitHub Issue (Recommended):</strong> Opens a pre-filled request on GitHub where you drag & drop your file — no token needed. A maintainer approves it and it syncs to everyone.<br>
-      <strong>Direct Push (Maintainers only):</strong> Uploads straight into the repo using a GitHub token with write access (available in the macOS app).
-    </div>
+    <div id="sh-err" class="small hidden" style="color:var(--danger)"></div>
     <div id="sh-warning" class="hidden" style="padding:10px;border-radius:10px;border:1px solid var(--warning);background:rgba(255,184,77,0.10);display:flex;flex-direction:column;gap:8px">
       <strong style="color:var(--warning)">Possible Mature / Explicit Content Detected</strong>
       <div id="sh-reasons" class="small"></div>
       <div class="muted small">On-device heuristic screening is a helper and not a guarantee. Choose how to proceed:</div>
-      <button class="btn secondary full" id="sh-admin">Submit for Admin Approval</button>
-      <button class="btn primary full" id="sh-18">Tag as 18+ & Continue</button>
+      <button class="btn secondary full" id="sh-admin">Submit to Admin Review Queue</button>
+      <button class="btn primary full" id="sh-18">Tag as 18+ & Publish Now</button>
       <button class="btn danger full" id="sh-abort">Do Not Upload</button>
     </div>
     <div class="row" id="sh-actions">
       <div class="spacer"></div>
       <button class="btn secondary" id="sh-cancel">Cancel</button>
-      <button class="btn primary" id="sh-go">Check & Submit Issue</button>
+      <button class="btn primary" id="sh-go" ${!state.settings.communityAPIBaseURL ? 'disabled' : ''}>Upload Live</button>
     </div>
   `, (close) => {
     let extractedPalette = [];
@@ -1195,24 +1262,41 @@ function bindUI() {
       const f = $('sh-file').files?.[0];
       if (!f) return;
       if (!$('sh-title').value.trim()) $('sh-title').value = f.name.replace(/\.[^.]+$/, '');
+      $('sh-meta').textContent = `${f.name} • ${(f.size / (1024 * 1024)).toFixed(1)} MB`;
       extractedPalette = await extractColorsFromFile(f);
       $('sh-colors').innerHTML = extractedPalette.map(h => `<span title="${h}" style="width:14px;height:14px;border-radius:50%;background:${h};border:1px solid rgba(255,255,255,0.3);display:inline-block"></span>`).join('');
     };
-    const openIssue = (rating, adminReview, reasons = []) => {
-      const title = $('sh-title').value.trim() || 'Community Wallpaper';
-      const tags = $('sh-tags').value.split(',').map(t => t.trim()).filter(Boolean);
-      const file = $('sh-file').files?.[0] || null;
-      const directURL = $('sh-url').value.trim();
-      const mediaRef = file ? `<!-- Drag & drop ${file.name} here -->` : (directURL || '<!-- Drag & drop your file here -->');
-      if (rating === '18+' && !tags.includes('18+')) tags.push('18+');
-      const labels = ['community-wallpaper'];
-      if (adminReview) labels.push('needs-admin-review');
-      if (rating === '18+') labels.push('rating:18+');
-      const colorLine = extractedPalette.length ? extractedPalette.join(', ') : 'Auto-detect';
-      const body = `### Wallpaper Title\n${title}\n\n### Age Rating\n${rating === '18+' ? '18+ (Mature)' : 'All Ages (SFW)'}\n\n### Dominant Colors\n${colorLine}\n\n### Review Status\n${adminReview ? 'Pending Admin Approval\n' + reasons.map(r => '- ' + r).join('\n') : 'Standard Submission'}\n\n### Tags\n${tags.join(', ')}\n\n### GIF File or Direct URL\n${mediaRef}`;
-      const url = `https://github.com/JoshTheD/Kinetidesk/issues/new?labels=${encodeURIComponent(labels.join(','))}&title=${encodeURIComponent('[Community] ' + title)}&body=${encodeURIComponent(body)}`;
-      window.driftwall.openExternal(url);
-      close();
+    const doUpload = async (rating, requestApproval, reasons = []) => {
+      const btn = $('sh-go');
+      const errEl = $('sh-err');
+      errEl.classList.add('hidden');
+      if (btn) { btn.disabled = true; btn.textContent = 'Uploading…'; }
+      try {
+        const title = $('sh-title').value.trim() || 'Community Wallpaper';
+        const author = $('sh-author').value.trim() || 'Community';
+        const tags = $('sh-tags').value.split(',').map(t => t.trim()).filter(Boolean);
+        if (rating === '18+' && !tags.includes('18+')) tags.push('18+');
+        const file = $('sh-file').files?.[0] || null;
+        const directURL = $('sh-url').value.trim();
+        const bytes = file ? new Uint8Array(await file.arrayBuffer()) : null;
+        if (author && author !== state.settings.authorName) {
+          await window.driftwall.saveSettings({ authorName: author });
+        }
+        const res = await window.driftwall.uploadCommunity({
+          title, author, tags, ageRating: rating, requestApproval, safetyReasons: reasons,
+          dominantColors: extractedPalette,
+          fileName: file ? file.name : null,
+          bytes,
+          directURL: file ? null : directURL
+        });
+        showToast(res.status === 'pending' ? 'Sent to Review Queue!' : `Published "${title}" live!`);
+        if (res.status !== 'pending') syncCommunity();
+        close();
+      } catch (err) {
+        errEl.textContent = err.message || 'Upload failed.';
+        errEl.classList.remove('hidden');
+        if (btn) { btn.disabled = false; btn.textContent = 'Upload Live'; }
+      }
     };
     $('sh-cancel').onclick = close;
     $('sh-abort').onclick = close;
@@ -1221,16 +1305,16 @@ function bindUI() {
       const title = $('sh-title').value.trim();
       const tags = $('sh-tags').value.split(',').map(t => t.trim()).filter(Boolean);
       const file = $('sh-file').files?.[0] || null;
-      if (rating === '18+') { openIssue('18+', false); return; }
+      if (rating === '18+') { await doUpload('18+', false); return; }
       const res = await scanUploadSafety(file, title, '', tags);
       if (res.isFlagged) {
         $('sh-reasons').innerHTML = res.reasons.map(r => `• ${escapeHTML(r)}`).join('<br>');
         $('sh-warning').classList.remove('hidden');
         $('sh-actions').classList.add('hidden');
-        $('sh-admin').onclick = () => openIssue(rating, true, res.reasons);
-        $('sh-18').onclick = () => openIssue('18+', false);
+        $('sh-admin').onclick = () => doUpload(rating, true, res.reasons);
+        $('sh-18').onclick = () => doUpload('18+', false);
       } else {
-        openIssue('everyone', false);
+        await doUpload('everyone', false);
       }
     };
   });
@@ -1308,7 +1392,8 @@ function bindUI() {
       highContrast: Boolean(s.highContrast),
       largerControls: Boolean(s.largerControls),
       uiScale: Number(s.uiScale || 1),
-      communityCatalogURL: s.communityCatalogURL || ''
+      communityCatalogURL: s.communityCatalogURL || '',
+      communityAPIBaseURL: s.communityAPIBaseURL || ''
     };
 
     const sectionHTML = (catId) => {
@@ -1376,10 +1461,12 @@ function bindUI() {
       return `
         <div class="settings-card">
           <label class="field-row"><span>Auto-Check Updates</span><input type="checkbox" id="s-upd" ${draft.autoCheckUpdates ? 'checked' : ''}></label>
-          <label class="field">Community Catalog URL<input id="s-comm" value="${escapeHTML(draft.communityCatalogURL)}"></label>
+          <label class="field">Community API URL (Direct In-App Uploads)<input id="s-comm-api" placeholder="https://kinetidesk-community-api.<you>.workers.dev" value="${escapeHTML(draft.communityAPIBaseURL)}"></label>
           <div class="row">
+            <button class="btn secondary" id="s-test-api">Test Connection</button>
             <button class="btn secondary" id="s-check-upd">Check Updates</button>
           </div>
+          <label class="field">Fallback Catalog URL<input id="s-comm" value="${escapeHTML(draft.communityCatalogURL)}"></label>
         </div>`;
     };
 
@@ -1404,6 +1491,11 @@ function bindUI() {
       bindVal('s-perf', 'performanceProfile');
       bindVal('s-ui-scale', 'uiScale', (v) => Number(v) || 1);
       if ($('s-comm')) $('s-comm').oninput = () => { draft.communityCatalogURL = $('s-comm').value; };
+      if ($('s-comm-api')) $('s-comm-api').oninput = () => { draft.communityAPIBaseURL = $('s-comm-api').value; };
+      if ($('s-test-api')) $('s-test-api').onclick = async () => {
+        const h = await window.driftwall.healthCommunity(draft.communityAPIBaseURL.trim());
+        showToast(h.ok ? `Connected! Max upload: ${h.maxUploadMB || 100} MB` : `Failed: ${h.error}`);
+      };
       if ($('s-check-upd')) $('s-check-upd').onclick = async () => {
         const r = await window.driftwall.checkUpdates(true);
         showToast(r.available ? `Update v${r.info.version} available!` : (r.ok ? 'Up to date!' : r.error));
@@ -1530,7 +1622,8 @@ function bindUI() {
           highContrast: draft.highContrast,
           largerControls: draft.largerControls,
           uiScale: draft.uiScale,
-          communityCatalogURL: draft.communityCatalogURL.trim()
+          communityCatalogURL: draft.communityCatalogURL.trim(),
+          communityAPIBaseURL: draft.communityAPIBaseURL.trim()
         });
         close();
       };

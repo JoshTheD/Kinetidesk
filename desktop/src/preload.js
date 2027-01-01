@@ -22,6 +22,10 @@ contextBridge.exposeInMainWorld('driftwall', {
   openExternal: (url) => ipcRenderer.invoke('dw:open-external', url),
   fetchCommunity: () => ipcRenderer.invoke('dw:community-fetch'),
   installCommunity: (item) => ipcRenderer.invoke('dw:community-install', item),
+  uploadCommunity: (payload) => ipcRenderer.invoke('dw:community-upload', payload),
+  healthCommunity: (baseURL) => ipcRenderer.invoke('dw:community-health', baseURL),
+  pendingCommunity: (adminKey) => ipcRenderer.invoke('dw:community-admin-pending', adminKey),
+  moderateCommunity: (id, action, adminKey) => ipcRenderer.invoke('dw:community-admin-moderate', id, action, adminKey),
   checkUpdates: (manual) => ipcRenderer.invoke('dw:check-updates', manual),
   onStateChanged: (cb) => {
     const handler = (_evt, state) => cb(state);

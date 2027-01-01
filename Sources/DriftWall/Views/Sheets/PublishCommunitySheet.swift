@@ -1,6 +1,8 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import AVFoundation
+import ImageIO
 
 struct PublishCommunitySheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -8,7 +10,7 @@ struct PublishCommunitySheet: View {
     @ObservedObject var community: CommunityService
     let initialItem: WallpaperItem?
 
-    @State private var sourceMode: Int = 0 // 0 = Library, 1 = Local File, 2 = Direct URL
+    @State private var sourceMode: Int = 1 // 0 = Library, 1 = Local File, 2 = Direct URL
     @State private var selectedItemID: UUID?
     @State private var customFileURL: URL?
     @State private var directURLString: String = ""
@@ -18,11 +20,9 @@ struct PublishCommunitySheet: View {
     @State private var tagsText: String = "community"
     @State private var ageRating: AgeRating = .everyone
     @State private var extractedColors: [String] = []
-    @State private var publishMode: Int = 0 // 0 = GitHub Issue (zero-token), 1 = Direct API Push
-    @State private var repoSlug: String = "JoshTheD/Kinetidesk"
-    @State private var githubToken: String = ""
+    @State private var fileSizeBytes: Int64 = 0
+    @State private var isDropTargeted: Bool = false
     @State private var isScanning: Bool = false
-    @State private var isPublishing: Bool = false
     @State private var flaggedResult: ContentSafetyResult?
     @State private var statusMessage: String?
     @State private var errorMessage: String?
@@ -45,23 +45,8 @@ struct PublishCommunitySheet: View {
         return nil
     }
 
-    private var activeMediaKind: WallpaperKind {
-        let ext: String
-        if sourceMode == 1, let u = customFileURL {
-            ext = u.pathExtension.lowercased()
-        } else if sourceMode == 2 {
-            ext = (URL(string: directURLString)?.pathExtension ?? "").lowercased()
-        } else if let it = activeLibraryItem {
-            return it.kind
-        } else {
-            return .gif
-        }
-        if ["mp4", "mov", "m4v", "webm"].contains(ext) { return .video }
-        if ["png", "jpg", "jpeg", "webp", "heic", "bmp", "tiff"].contains(ext) { return .image }
-        return .gif
-    }
-
     private var canSubmit: Bool {
+        if !community.isDirectAPIConfigured { return false }
         if sourceMode == 0 { return activeLibraryItem != nil }
         if sourceMode == 1 { return customFileURL != nil }
         return URL.normalizedWebURL(from: directURLString) != nil
@@ -71,17 +56,15 @@ struct PublishCommunitySheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Share to Community")
+                    Text("Upload to Community")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(DWTheme.textPrimary)
-                    Text("Supports GIF, MP4, MOV, WebM, PNG, JPG, and WebP • Auto-extracts colors & scans safety.")
+                    Text("Direct in-app upload up to 100 MB (GIF, MP4, MOV, WebM, PNG, JPG, WebP, HEIC).")
                         .font(.system(size: 11))
                         .foregroundColor(DWTheme.textSecondary)
                 }
                 Spacer()
-                Button {
-                    dismiss()
-                } label: {
+                Button { dismiss() } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 18))
                         .foregroundColor(DWTheme.textMuted)
@@ -89,30 +72,91 @@ struct PublishCommunitySheet: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Close")
                 .accessibilityLabel("Close")
             }
 
-            if let safety = flaggedResult {
+            if !community.isDirectAPIConfigured {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "link.badge.plus")
+                            .foregroundColor(DWTheme.accent)
+                            .font(.system(size: 18))
+                        Text("One-Time Community Server Setup Needed")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundColor(DWTheme.textPrimary)
+                    }
+                    Text("Direct in-app uploads use a free Cloudflare Worker + R2 bucket (10 GB storage, 100 MB files, zero egress fees — no GitHub needed). Deploy the included `community-api/` folder once, then paste your Worker URL into **Settings → Updates & Community**.")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(DWTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button("Open Settings") {
+                            dismiss()
+                            NotificationCenter.default.post(name: .kinetiDeskOpenSettings, object: nil)
+                        }
+                        .buttonStyle(DWPrimaryButtonStyle(compact: true))
+                        Spacer()
+                    }
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 12).fill(DWTheme.bgCard))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(DWTheme.accent.opacity(0.4), lineWidth: 1))
+                Spacer()
+            } else if let safety = flaggedResult {
                 safetyWarningPanel(safety)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 11) {
-                        // Source selector: Library / Local File / Direct URL
                         Picker("", selection: $sourceMode) {
+                            Text("Choose File").tag(1)
                             Text("From Library").tag(0)
-                            Text("Choose Local File…").tag(1)
                             Text("Direct URL").tag(2)
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .onChange(of: sourceMode) { _, _ in
-                            refreshPalettePreview()
-                        }
+                        .onChange(of: sourceMode) { _, _ in refreshFileInfo() }
 
-                        if sourceMode == 0 {
+                        if sourceMode == 1 {
+                            VStack(spacing: 8) {
+                                Image(systemName: customFileURL == nil ? "arrow.up.doc.fill" : "checkmark.circle.fill")
+                                    .font(.system(size: 24))
+                                    .foregroundColor(customFileURL == nil ? DWTheme.accent : DWTheme.success)
+                                if let u = customFileURL {
+                                    Text(u.lastPathComponent)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(DWTheme.textPrimary)
+                                        .lineLimit(1)
+                                    Text("\(ByteCountFormatter.string(fromByteCount: fileSizeBytes, countStyle: .file)) • Ready to upload")
+                                        .font(.system(size: 10.5))
+                                        .foregroundColor(DWTheme.textSecondary)
+                                } else {
+                                    Text("Drop a wallpaper file here or click Browse")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(DWTheme.textPrimary)
+                                    Text("GIF, MP4, MOV, WebM, PNG, JPG, WebP, HEIC • Up to 100 MB")
+                                        .font(.system(size: 10.5))
+                                        .foregroundColor(DWTheme.textMuted)
+                                }
+                                Button(customFileURL == nil ? "Browse File…" : "Change File…") { pickLocalFile() }
+                                    .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 16)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .fill(isDropTargeted ? DWTheme.accent.opacity(0.14) : DWTheme.bgCard)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(style: StrokeStyle(lineWidth: isDropTargeted ? 2 : 1, dash: [6]))
+                                    .foregroundColor(isDropTargeted ? DWTheme.accent : DWTheme.borderStrong)
+                            )
+                            .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+                                handleDrop(providers: providers)
+                            }
+                        } else if sourceMode == 0 {
                             if shareableLibraryItems.isEmpty {
-                                Text("No media items in your library yet — switch to Choose Local File… or Direct URL.")
+                                Text("No media items in your library yet — switch to Choose File or Direct URL.")
                                     .font(.system(size: 11.5))
                                     .foregroundColor(DWTheme.textSecondary)
                             } else {
@@ -132,52 +176,29 @@ struct PublishCommunitySheet: View {
                                         if let it = activeLibraryItem {
                                             title = it.title
                                             tagsText = it.tags.filter { !$0.hasPrefix("community:") }.joined(separator: ", ")
-                                            refreshPalettePreview()
+                                            refreshFileInfo()
                                         }
                                     }
                                 }
-                            }
-                        } else if sourceMode == 1 {
-                            HStack(spacing: 10) {
-                                Button {
-                                    pickLocalFile()
-                                } label: {
-                                    Label(customFileURL == nil ? "Browse File…" : "Change File…", systemImage: "folder.badge.plus")
-                                }
-                                .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                                if let u = customFileURL {
-                                    Text(u.lastPathComponent)
-                                        .font(.system(size: 11.5, weight: .medium))
-                                        .foregroundColor(DWTheme.textPrimary)
-                                        .lineLimit(1)
-                                } else {
-                                    Text("GIF, MP4, MOV, PNG, JPG, WebP, HEIC")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(DWTheme.textMuted)
-                                }
-                                Spacer()
                             }
                         } else {
                             field("Direct Media URL", placeholder: "https://example.com/my-wallpaper.mp4", text: $directURLString)
                         }
 
-                        // Auto-extracted dominant color palette preview
                         if !extractedColors.isEmpty {
                             HStack(spacing: 8) {
                                 Text("Extracted Palette")
                                     .font(.system(size: 10.5, weight: .medium))
                                     .foregroundColor(DWTheme.textSecondary)
-                                HStack(spacing: 5) {
-                                    ForEach(extractedColors, id: \.self) { hex in
-                                        HStack(spacing: 3) {
-                                            Circle()
-                                                .fill(Color(hex: hex))
-                                                .frame(width: 11, height: 11)
-                                                .overlay(Circle().stroke(Color.black.opacity(0.25), lineWidth: 0.5))
-                                            Text(hex)
-                                                .font(.system(size: 9.5, design: .monospaced))
-                                                .foregroundColor(DWTheme.textMuted)
-                                        }
+                                ForEach(extractedColors, id: \.self) { hex in
+                                    HStack(spacing: 3) {
+                                        Circle()
+                                            .fill(Color(hex: hex))
+                                            .frame(width: 11, height: 11)
+                                            .overlay(Circle().stroke(Color.black.opacity(0.25), lineWidth: 0.5))
+                                        Text(hex)
+                                            .font(.system(size: 9.5, design: .monospaced))
+                                            .foregroundColor(DWTheme.textMuted)
                                     }
                                 }
                                 Spacer()
@@ -190,7 +211,7 @@ struct PublishCommunitySheet: View {
                         field("Title", placeholder: "Aurora Loop", text: $title)
                         field("Author", placeholder: "Your name or @handle", text: $author)
                         field("Tags (comma separated)", placeholder: "neon, nature, loop", text: $tagsText)
-                        field("Short Description", placeholder: "Ambient wallpaper created in KinetiDesk", text: $descriptionText)
+                        field("Short Description", placeholder: "Ambient wallpaper", text: $descriptionText)
 
                         HStack {
                             Text("Age Rating")
@@ -198,55 +219,28 @@ struct PublishCommunitySheet: View {
                                 .foregroundColor(DWTheme.textSecondary)
                             Spacer()
                             Picker("", selection: $ageRating) {
-                                ForEach(AgeRating.allCases) { r in
-                                    Text(r.fullLabel).tag(r)
-                                }
+                                ForEach(AgeRating.allCases) { r in Text(r.fullLabel).tag(r) }
                             }
                             .pickerStyle(.segmented)
                             .labelsHidden()
                             .frame(width: 240)
                         }
 
-                        Divider().background(DWTheme.border)
-
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Submission Method")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(DWTheme.textPrimary)
-
-                            Picker("", selection: $publishMode) {
-                                Text("GitHub Issue (Recommended)").tag(0)
-                                Text("Direct Push (Token)").tag(1)
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-
-                            if publishMode == 0 {
-                                methodExplanation(
-                                    title: "GitHub Issue — Best for Everyone (No Token Needed)",
-                                    detail: "Opens a pre-filled request on GitHub where you can drag & drop your file or paste a link. A maintainer reviews and approves it, and once approved it automatically appears for every KinetiDesk user on sync."
-                                )
-                            } else {
-                                methodExplanation(
-                                    title: "Direct Push — Maintainers / Repository Owners Only",
-                                    detail: "Uploads the file straight into the repository immediately using a GitHub Personal Access Token (`repo` scope, never saved to disk). Only works if you have write permission on the repo (or are pushing to your own fork)."
-                                )
-                                field("Repository", placeholder: "JoshTheD/Kinetidesk", text: $repoSlug)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("Personal Access Token (repo scope, never saved to disk)")
-                                        .font(.system(size: 10.5, weight: .medium))
-                                        .foregroundColor(DWTheme.textSecondary)
-                                    SecureField("ghp_…", text: $githubToken)
-                                        .textFieldStyle(.plain)
-                                        .font(.system(size: 12, design: .monospaced))
-                                        .foregroundColor(DWTheme.textPrimary)
-                                        .padding(8)
-                                        .background(RoundedRectangle(cornerRadius: 7).fill(DWTheme.bgCard))
-                                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(DWTheme.borderStrong, lineWidth: 0.8))
-                                }
-                            }
-                        }
+                        Text("Clean uploads publish straight into the Community Hub for everyone on macOS, Windows, and Linux. Flagged items are routed to the in-app Moderation Queue.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(DWTheme.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                }
+            }
+
+            if community.isUploading {
+                VStack(alignment: .leading, spacing: 4) {
+                    ProgressView(value: community.uploadProgress)
+                        .tint(DWTheme.accent)
+                    Text("Uploading directly… \(Int(round(community.uploadProgress * 100)))%")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(DWTheme.accent)
                 }
             }
 
@@ -261,60 +255,51 @@ struct PublishCommunitySheet: View {
                     .foregroundColor(DWTheme.danger)
             }
 
-            if flaggedResult == nil {
+            if community.isDirectAPIConfigured && flaggedResult == nil {
                 HStack {
                     Spacer()
                     Button("Cancel") { dismiss() }
                         .buttonStyle(DWSecondaryButtonStyle())
+                        .disabled(community.isUploading)
                     Button {
-                        runSafetyCheckAndProceed()
+                        runSafetyCheckAndUpload()
                     } label: {
                         Label(
-                            isScanning ? "Scanning…" : (isPublishing ? "Publishing…" : (publishMode == 0 ? "Check & Submit" : "Check & Publish")),
-                            systemImage: isScanning ? "shield.lefthalf.filled" : (publishMode == 0 ? "arrow.up.right.square" : "paperplane.fill")
+                            isScanning ? "Scanning…" : (community.isUploading ? "Uploading…" : "Upload Live"),
+                            systemImage: isScanning ? "shield.lefthalf.filled" : "arrow.up.circle.fill"
                         )
                     }
                     .buttonStyle(DWPrimaryButtonStyle())
-                    .disabled(!canSubmit || isScanning || isPublishing || (publishMode == 1 && (githubToken.isEmpty || activeFileURL == nil)))
+                    .disabled(!canSubmit || isScanning || community.isUploading)
                 }
             }
         }
         .padding(22)
-        .frame(width: 580, height: 610)
+        .frame(width: 560, height: 560)
         .background(DWTheme.bgPanel)
         .preferredColorScheme(store.settings.activePalette.isLight ? .light : .dark)
         .onAppear {
-            let seed = initialItem ?? shareableLibraryItems.first
-            selectedItemID = seed?.id
-            title = seed?.title ?? ""
+            if let seed = initialItem {
+                sourceMode = 0
+                selectedItemID = seed.id
+                title = seed.title
+                tagsText = seed.tags.filter { !$0.hasPrefix("community:") }.joined(separator: ", ")
+            } else {
+                sourceMode = 1
+                selectedItemID = shareableLibraryItems.first?.id
+            }
             author = store.settings.authorName
-            tagsText = seed?.tags.filter { !$0.hasPrefix("community:") }.joined(separator: ", ") ?? "community"
-            refreshPalettePreview()
+            refreshFileInfo()
         }
-    }
-
-    private func methodExplanation(title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(DWTheme.accent)
-            Text(detail)
-                .font(.system(size: 10.5))
-                .foregroundColor(DWTheme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(DWTheme.bgCard))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(DWTheme.border, lineWidth: 0.8))
     }
 
     private func pickLocalFile() {
         let panel = NSOpenPanel()
-        panel.title = "Choose Wallpaper to Share"
+        panel.title = "Choose Wallpaper to Upload"
         var types: [UTType] = [.gif, .mpeg4Movie, .quickTimeMovie, .png, .jpeg, .heic, .bmp, .tiff]
         if let webp = UTType(filenameExtension: "webp") { types.append(webp) }
         if let m4v = UTType(filenameExtension: "m4v") { types.append(m4v) }
+        if let webm = UTType(filenameExtension: "webm") { types.append(webm) }
         panel.allowedContentTypes = types
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -323,19 +308,37 @@ struct PublishCommunitySheet: View {
         if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             title = url.deletingPathExtension().lastPathComponent
         }
-        refreshPalettePreview()
+        refreshFileInfo()
     }
 
-    private func refreshPalettePreview() {
+    private func handleDrop(providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else {
+            return false
+        }
+        provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { data, _ in
+            guard let urlData = data as? Data, let url = URL(dataRepresentation: urlData, relativeTo: nil) else { return }
+            Task { @MainActor in
+                customFileURL = url
+                if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    title = url.deletingPathExtension().lastPathComponent
+                }
+                refreshFileInfo()
+            }
+        }
+        return true
+    }
+
+    private func refreshFileInfo() {
         guard let url = activeFileURL else {
             extractedColors = []
+            fileSizeBytes = 0
             return
         }
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        fileSizeBytes = (attrs?[.size] as? NSNumber)?.int64Value ?? 0
         Task.detached(priority: .userInitiated) {
             let colors = ColorPaletteExtractor.extract(from: url)
-            await MainActor.run {
-                extractedColors = colors
-            }
+            await MainActor.run { extractedColors = colors }
         }
     }
 
@@ -355,18 +358,11 @@ struct PublishCommunitySheet: View {
                         .foregroundColor(DWTheme.textSecondary)
                 }
             }
-
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(safety.reasons, id: \.self) { reason in
-                    HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: "circle.fill")
-                            .font(.system(size: 5))
-                            .foregroundColor(DWTheme.warning)
-                            .padding(.top, 5)
-                        Text(reason)
-                            .font(.system(size: 11.5))
-                            .foregroundColor(DWTheme.textPrimary)
-                    }
+                    Text("• \(reason)")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(DWTheme.textPrimary)
                 }
             }
             .padding(10)
@@ -374,17 +370,17 @@ struct PublishCommunitySheet: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(DWTheme.warning.opacity(0.10)))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(DWTheme.warning.opacity(0.35), lineWidth: 0.8))
 
-            Text("Note: On-device heuristic screening checks frame colors and metadata — it is not a guarantee. Choose how you would like to proceed:")
+            Text("On-device screening checks sampled frames and metadata — it is not a guarantee. Choose how to proceed:")
                 .font(.system(size: 10.5))
                 .foregroundColor(DWTheme.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 8) {
                 Button {
+                    let reasons = safety.reasons
                     flaggedResult = nil
-                    submitViaIssue(rating: ageRating, pendingAdminReview: true, safetyReasons: safety.reasons)
+                    performUpload(rating: ageRating, requestApproval: true, reasons: reasons)
                 } label: {
-                    Label("Submit for Admin Approval", systemImage: "person.badge.shield.checkmark.fill")
+                    Label("Submit to Admin Review Queue", systemImage: "person.badge.shield.checkmark.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(DWSecondaryButtonStyle())
@@ -392,9 +388,9 @@ struct PublishCommunitySheet: View {
                 Button {
                     ageRating = .mature18
                     flaggedResult = nil
-                    proceedWithUpload(rating: .mature18)
+                    performUpload(rating: .mature18, requestApproval: false, reasons: [])
                 } label: {
-                    Label("Tag as 18+ & Upload", systemImage: "18.circle.fill")
+                    Label("Tag as 18+ & Publish Now", systemImage: "18.circle.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(DWPrimaryButtonStyle())
@@ -435,17 +431,9 @@ struct PublishCommunitySheet: View {
             .filter { !$0.isEmpty }
     }
 
-    private func saveAuthor() {
-        let trimmed = author.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            store.settings.authorName = trimmed
-            store.saveSettings()
-        }
-    }
-
-    private func runSafetyCheckAndProceed() {
+    private func runSafetyCheckAndUpload() {
         if ageRating == .mature18 {
-            proceedWithUpload(rating: .mature18)
+            performUpload(rating: .mature18, requestApproval: false, reasons: [])
             return
         }
         isScanning = true
@@ -455,90 +443,53 @@ struct PublishCommunitySheet: View {
         let desc = descriptionText
         let tags = parsedTags()
         let fileURL = activeFileURL
-
         Task { @MainActor in
-            let result = await ContentSafetyEngine.scan(
-                fileURL: fileURL,
-                title: finalTitle,
-                description: desc,
-                tags: tags
-            )
+            let res = await ContentSafetyEngine.scan(fileURL: fileURL, title: finalTitle, description: desc, tags: tags)
             isScanning = false
-            if result.isFlagged {
-                flaggedResult = result
+            if res.isFlagged {
+                flaggedResult = res
             } else {
-                proceedWithUpload(rating: ageRating)
+                performUpload(rating: ageRating, requestApproval: false, reasons: [])
             }
         }
     }
 
-    private func proceedWithUpload(rating: AgeRating) {
-        if publishMode == 0 {
-            submitViaIssue(rating: rating, pendingAdminReview: false, safetyReasons: [])
-        } else {
-            publishDirectly(rating: rating)
+    private func performUpload(rating: AgeRating, requestApproval: Bool, reasons: [String]) {
+        let trimmedAuthor = author.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedAuthor.isEmpty {
+            store.settings.authorName = trimmedAuthor
+            store.saveSettings()
         }
-    }
-
-    private func submitViaIssue(rating: AgeRating, pendingAdminReview: Bool, safetyReasons: [String]) {
-        saveAuthor()
-        let placeholder: String
-        if let fileURL = activeFileURL {
-            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
-            placeholder = "<!-- Drag & drop \(fileURL.lastPathComponent) here -->"
-        } else {
-            placeholder = directURLString.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        if let issueURL = community.buildGitHubIssueURL(
-            title: title.isEmpty ? "Community Wallpaper" : title,
-            author: author,
-            description: descriptionText,
-            tags: parsedTags(),
-            gifURLOrPlaceholder: placeholder,
-            ageRating: rating,
-            pendingAdminReview: pendingAdminReview,
-            safetyReasons: safetyReasons,
-            dominantColors: extractedColors,
-            mediaKind: activeMediaKind
-        ) {
-            NSWorkspace.shared.open(issueURL)
-            statusMessage = pendingAdminReview
-                ? "Opened GitHub submission marked for admin approval."
-                : "Opened GitHub submission — attach your file (if local) and click Submit!"
-        }
-    }
-
-    private func publishDirectly(rating: AgeRating) {
-        guard let fileURL = activeFileURL else {
-            errorMessage = "Choose a local or library file for Direct Push."
-            return
-        }
-        saveAuthor()
-        isPublishing = true
         errorMessage = nil
         statusMessage = nil
+        let fileURL = activeFileURL
+        let directURL = (sourceMode == 2) ? directURLString : nil
+        let itemMeta = (sourceMode == 0) ? activeLibraryItem : nil
 
         Task { @MainActor in
             do {
-                _ = try await community.publishDirectlyToGitHub(
-                    gifFileURL: fileURL,
-                    title: title.isEmpty ? fileURL.deletingPathExtension().lastPathComponent : title,
-                    author: author,
+                let res = try await community.uploadDirect(
+                    fileURL: fileURL,
+                    directURL: directURL,
+                    title: title.isEmpty ? (fileURL?.deletingPathExtension().lastPathComponent ?? "Community Wallpaper") : title,
+                    author: trimmedAuthor,
                     description: descriptionText,
                     tags: parsedTags(),
                     ageRating: rating,
                     dominantColors: extractedColors,
-                    mediaKind: activeMediaKind,
-                    repo: repoSlug.trimmingCharacters(in: .whitespacesAndNewlines),
-                    token: githubToken
+                    width: itemMeta?.width,
+                    height: itemMeta?.height,
+                    frameCount: itemMeta?.frameCount,
+                    requestApproval: requestApproval,
+                    safetyReasons: reasons
                 )
-                statusMessage = "Published live! Every KinetiDesk user will see it on sync."
-                isPublishing = false
-                try? await Task.sleep(nanoseconds: 1_100_000_000)
+                statusMessage = res.status == "pending"
+                    ? "Sent directly to the Moderation Queue!"
+                    : "Published live! Everyone will see it right away."
+                try? await Task.sleep(nanoseconds: 900_000_000)
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription
-                isPublishing = false
             }
         }
     }

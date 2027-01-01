@@ -453,6 +453,7 @@ struct AppSettings: Codable, Equatable {
     var autoCheckUpdates: Bool = true
     var skippedUpdateVersion: String? = nil
     var communityCatalogURL: String = "https://raw.githubusercontent.com/JoshTheD/Kinetidesk/main/community/catalog.json"
+    var communityAPIBaseURL: String = ""
     var authorName: String = ""
     var themeID: AppThemeID = .obsidian
     var selectedCustomThemeID: UUID? = nil
@@ -504,6 +505,7 @@ struct AppSettings: Codable, Equatable {
         if communityCatalogURL.contains("JoshTheD/driftwall/") {
             communityCatalogURL = communityCatalogURL.replacingOccurrences(of: "JoshTheD/driftwall/", with: "JoshTheD/Kinetidesk/")
         }
+        communityAPIBaseURL = try c.decodeIfPresent(String.self, forKey: .communityAPIBaseURL) ?? ""
         authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? ""
         themeID = try c.decodeIfPresent(AppThemeID.self, forKey: .themeID) ?? .obsidian
         selectedCustomThemeID = try c.decodeIfPresent(UUID.self, forKey: .selectedCustomThemeID)
