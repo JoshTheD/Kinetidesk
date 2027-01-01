@@ -45,13 +45,13 @@ curl -fsSL https://raw.githubusercontent.com/JoshTheD/Kinetidesk/main/scripts/in
   ```
 
 #### Fedora / Nobara / Bazzite / openSUSE (`.rpm`)
-Download **`KinetiDesk-v1.3.3-Linux-x64.rpm`** and run:
+Download **`KinetiDesk-v1.3.3-Linux-x86_64.rpm`** and run:
 ```bash
 # Fedora / Nobara
-sudo dnf install ./KinetiDesk-v1.3.3-Linux-x64.rpm
+sudo dnf install ./KinetiDesk-v1.3.3-Linux-x86_64.rpm
 
 # openSUSE
-sudo zypper install --allow-unsigned-rpm ./KinetiDesk-v1.3.3-Linux-x64.rpm
+sudo zypper install --allow-unsigned-rpm ./KinetiDesk-v1.3.3-Linux-x86_64.rpm
 ```
 
 #### Ubuntu / Debian / Linux Mint / Pop!_OS (`.deb`)

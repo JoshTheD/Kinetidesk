@@ -82,7 +82,7 @@ case " ${OS_ID} ${OS_LIKE} " in
     fi
     ;;
   *" fedora "*|*" nobara "*|*" bazzite "*|*" rhel "*|*" centos "*|*" opensuse "*|*" suse "*)
-    PKG="KinetiDesk-v${VER}-Linux-x64.rpm"
+    PKG="KinetiDesk-v${VER}-Linux-x86_64.rpm"
     echo "▸ RPM-based distro detected — installing native .rpm package..."
     if curl -fL --progress-bar "${BASE_URL}/${PKG}" -o "${TMPDIR}/${PKG}"; then
       if command -v dnf >/dev/null 2>&1; then
