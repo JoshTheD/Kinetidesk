@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.5.0' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.5.1' };
 const staticGIFThumbCache = new Map();
 let renderRAF = null;
 let searchDebounce = null;
@@ -121,7 +121,7 @@ function renderAll() {
 
   // Theme & Status
   applyActiveTheme();
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.5.0'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.5.1'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   renderSidebarWidgets();
@@ -1165,7 +1165,7 @@ function bindUI() {
       if (!state.settings.communityAPIBaseURL) {
         $('modal-content').innerHTML = `
           <h3>Moderation Queue</h3>
-          <p class="muted small">Connect your Community API URL in Settings → Updates first to review flagged submissions inside the app.</p>
+          <p class="muted small">Connect your Community API URL in Settings → Community first to review flagged submissions inside the app.</p>
           <div class="row"><div class="spacer"></div><button class="btn primary" id="mq-close">Close</button></div>`;
         $('mq-close').onclick = close;
         return;
@@ -1228,7 +1228,7 @@ function bindUI() {
   $('btn-comm-share').onclick = () => showModal(`
     <h3>Upload to Community</h3>
     <p class="muted small">Direct in-app upload up to 100 MB (GIF, MP4, MOV, WebM, PNG, JPG, WebP, HEIC).</p>
-    ${!state.settings.communityAPIBaseURL ? `<div class="small" style="padding:9px;border-radius:8px;border:1px solid var(--accent-border);background:var(--card)"><strong>One-time setup:</strong> Deploy the included <code>community-api/</code> Cloudflare Worker (free 10 GB R2, 100 MB files) and paste the URL in <strong>Settings → Updates</strong>.</div>` : ''}
+    ${!state.settings.communityAPIBaseURL ? `<div class="small" style="padding:9px;border-radius:8px;border:1px solid var(--accent-border);background:var(--card)"><strong>One-time setup:</strong> Open <strong>Settings → Community</strong> for the step-by-step Cloudflare Worker setup guide and API URL field.</div>` : ''}
     <label class="field">Title<input id="sh-title" placeholder="Aurora Loop"></label>
     <label class="field">Author<input id="sh-author" value="${escapeHTML(state.settings.authorName || '')}" placeholder="Your name or @handle"></label>
     <label class="field">Tags (comma separated)<input id="sh-tags" value="community"></label>
@@ -1374,7 +1374,8 @@ function bindUI() {
       { id: 'performance', label: 'Performance', icon: '⚡', color: '#FF9F38', kw: 'fps 15 30 60 eco balanced smooth battery gpu pause' },
       { id: 'accessibility', label: 'Accessibility', icon: '♿', color: '#007AFF', kw: 'reduce motion high contrast larger controls ui scale text readable' },
       { id: 'safety', label: 'Safety', icon: '🛡', color: '#FF453A', kw: 'safety age rating 18+ mature nsfw nudity explicit filter moderation adult' },
-      { id: 'updates', label: 'Updates', icon: '↻', color: '#20C9B0', kw: 'update check version github community catalog url sync' }
+      { id: 'community', label: 'Community', icon: '👥', color: '#38BDF8', kw: 'community upload server api cloudflare worker r2 d1 wrangler setup guide direct moderation admin key catalog url sync' },
+      { id: 'updates', label: 'Updates', icon: '↻', color: '#20C9B0', kw: 'update check version github releases auto' }
     ];
     let activeCat = 'appearance';
     let query = '';
@@ -1458,15 +1459,33 @@ function bindUI() {
           <label class="field-row"><span>Show 18+ Community Wallpapers</span><input type="checkbox" id="s-mature" ${draft.showMatureContent ? 'checked' : ''}></label>
           <div class="muted small">When off (default), 18+ and NSFW-tagged wallpapers are hidden from the Community Hub. Uploads are automatically scanned before submission with options for admin approval, 18+ tagging, or cancelling.</div>
         </div>`;
+      if (catId === 'community') return `
+        <div class="settings-card">
+          <label class="field">Community API URL (Direct In-App Uploads up to 100 MB)<input id="s-comm-api" placeholder="https://kinetidesk-community-api.<you>.workers.dev" value="${escapeHTML(draft.communityAPIBaseURL)}"></label>
+          <div class="row">
+            <button class="btn secondary" id="s-test-api">Test Connection</button>
+          </div>
+          <label class="field">Fallback Catalog URL (Read-Only)<input id="s-comm" value="${escapeHTML(draft.communityCatalogURL)}"></label>
+        </div>
+        <div class="settings-card">
+          <strong style="font-size:12px">Setup Guide — Enable Direct Uploads (Free)</strong>
+          <div class="muted small" style="line-height:1.55">
+            1. Create a free account at <strong>dash.cloudflare.com</strong> and enable R2 (10 GB free, zero egress fees).<br>
+            2. Open a terminal in the repo's <code>community-api/</code> folder (Node.js 20+ required).<br>
+            3. Run <code>npm install</code> &amp;&amp; <code>npx wrangler login</code>.<br>
+            4. Create R2 &amp; D1: <code>npx wrangler r2 bucket create kinetidesk-community</code> and <code>npx wrangler d1 create kinetidesk-community-db</code>.<br>
+            5. Paste the printed <code>database_id</code> into <code>community-api/wrangler.toml</code>, then run <code>npm run db:init</code>.<br>
+            6. Set your moderation key: <code>npx wrangler secret put ADMIN_KEY</code>.<br>
+            7. Run <code>npm run deploy</code>, paste the printed <code>https://…workers.dev</code> URL above, and click <strong>Test Connection</strong>.
+          </div>
+        </div>`;
       return `
         <div class="settings-card">
           <label class="field-row"><span>Auto-Check Updates</span><input type="checkbox" id="s-upd" ${draft.autoCheckUpdates ? 'checked' : ''}></label>
-          <label class="field">Community API URL (Direct In-App Uploads)<input id="s-comm-api" placeholder="https://kinetidesk-community-api.<you>.workers.dev" value="${escapeHTML(draft.communityAPIBaseURL)}"></label>
+          <div class="muted small">Checks GitHub Releases for new macOS, Windows, and Linux builds.</div>
           <div class="row">
-            <button class="btn secondary" id="s-test-api">Test Connection</button>
             <button class="btn secondary" id="s-check-upd">Check Updates</button>
           </div>
-          <label class="field">Fallback Catalog URL<input id="s-comm" value="${escapeHTML(draft.communityCatalogURL)}"></label>
         </div>`;
     };
 

@@ -361,7 +361,7 @@ final class CommunityService: ObservableObject {
     ) async throws -> CommunityUploadResponse {
         guard isDirectAPIConfigured, let endpoint = URL(string: "\(normalizedAPIBaseURL)/api/upload") else {
             throw NSError(domain: "KinetiDeskCommunity", code: 400,
-                          userInfo: [NSLocalizedDescriptionKey: "Community server URL is not configured yet. Open Settings → Updates & Community to connect your Worker URL."])
+                          userInfo: [NSLocalizedDescriptionKey: "Community server URL is not configured yet. Open Settings → Community to connect your Worker URL."])
         }
 
         isUploading = true

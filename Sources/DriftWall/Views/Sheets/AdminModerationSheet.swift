@@ -37,7 +37,7 @@ struct AdminModerationSheet: View {
                     Image(systemName: "server.rack")
                         .font(.system(size: 28))
                         .foregroundColor(DWTheme.textMuted)
-                    Text("Connect your Community API URL in Settings → Updates & Community to enable the in-app review queue.")
+                    Text("Connect your Community API URL in Settings → Community to enable the in-app review queue.")
                         .font(.system(size: 12))
                         .foregroundColor(DWTheme.textSecondary)
                         .multilineTextAlignment(.center)

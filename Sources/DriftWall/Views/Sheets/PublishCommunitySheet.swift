@@ -85,7 +85,7 @@ struct PublishCommunitySheet: View {
                             .font(.system(size: 13.5, weight: .bold))
                             .foregroundColor(DWTheme.textPrimary)
                     }
-                    Text("Direct in-app uploads use a free Cloudflare Worker + R2 bucket (10 GB storage, 100 MB files, zero egress fees — no GitHub needed). Deploy the included `community-api/` folder once, then paste your Worker URL into **Settings → Updates & Community**.")
+                    Text("Direct in-app uploads use a free Cloudflare Worker + R2 bucket (10 GB storage, 100 MB files, zero egress fees — no GitHub needed). Open **Settings → Community** for the step-by-step setup guide and URL field.")
                         .font(.system(size: 11.5))
                         .foregroundColor(DWTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

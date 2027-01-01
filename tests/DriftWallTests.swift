@@ -600,10 +600,12 @@ private func runNewFeatureTests() {
           !a11yReloaded.settings.showFocusRings)
 
     // Background / menu bar icon visibility & settings categories
-    check("Settings categories cover all sections including desktop, accessibility & safety",
-          SettingsCategory.allCases.count == 9 &&
+    check("Settings categories cover all sections including desktop, accessibility, safety, community & updates",
+          SettingsCategory.allCases.count == 10 &&
           SettingsCategory.desktop.searchKeywords.contains("menu bar") &&
           SettingsCategory.safety.searchKeywords.contains("18+") &&
+          SettingsCategory.community.searchKeywords.contains("cloudflare") &&
+          SettingsCategory.updates.searchKeywords.contains("releases") &&
           a11yStore.settings.showMenuBarIcon == true &&
           a11yStore.settings.showMatureContent == false)
     a11yStore.settings.showMenuBarIcon = false

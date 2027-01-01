@@ -10,6 +10,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     case rotation
     case accessibility
     case safety
+    case community
     case updates
     case storage
 
@@ -24,7 +25,8 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .rotation: return "Rotation"
         case .accessibility: return "Accessibility"
         case .safety: return "Safety & Age Ratings"
-        case .updates: return "Updates & Community"
+        case .community: return "Community"
+        case .updates: return "Updates"
         case .storage: return "Storage"
         }
     }
@@ -47,6 +49,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .rotation: return "repeat"
         case .accessibility: return "accessibility"
         case .safety: return "shield.lefthalf.filled"
+        case .community: return "person.3.fill"
         case .updates: return "arrow.triangle.2.circlepath"
         case .storage: return "internaldrive.fill"
         }
@@ -61,6 +64,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .rotation: return Color(hex: "#28C77F")
         case .accessibility: return Color(hex: "#007AFF")
         case .safety: return Color(hex: "#FF453A")
+        case .community: return Color(hex: "#38BDF8")
         case .updates: return Color(hex: "#20C9B0")
         case .storage: return Color(hex: "#7C8798")
         }
@@ -82,8 +86,10 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
             return "accessibility reduce motion high contrast larger controls keyboard focus rings voiceover readable"
         case .safety:
             return "safety age rating 18+ mature nsfw nudity explicit filter moderation admin approval hide show adult"
+        case .community:
+            return "community upload server api cloudflare worker r2 d1 wrangler setup guide direct moderation admin key catalog url sync 100mb"
         case .updates:
-            return "updates check version github releases auto community api worker r2 server upload direct catalog url sync"
+            return "updates check version github releases auto installer"
         case .storage:
             return "storage cache folder media reveal clean unused disk space"
         }
@@ -362,6 +368,8 @@ struct SettingsSheet: View {
                 accessibilitySection
             case .safety:
                 safetySection
+            case .community:
+                communitySection
             case .updates:
                 updatesSection
             case .storage:
@@ -643,9 +651,99 @@ struct SettingsSheet: View {
         }
     }
 
+    private var communitySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            settingsCard {
+                DWSectionHeader(title: "Direct Community Server", icon: "person.3.fill")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Community API URL (Direct In-App Uploads up to 100 MB)")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(DWTheme.textSecondary)
+                    HStack(spacing: 6) {
+                        TextField("https://kinetidesk-community-api.<you>.workers.dev", text: binding(\.communityAPIBaseURL))
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(DWTheme.textPrimary)
+                            .padding(6)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(DWTheme.bgPanel))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(DWTheme.border, lineWidth: 0.8))
+                        Button("Test") {
+                            Task { @MainActor in
+                                do {
+                                    let h = try await community.checkHealth()
+                                    store.showToast("Connected! Max upload: \(h.maxUploadMB ?? 100) MB")
+                                } catch {
+                                    store.showToast(error.localizedDescription)
+                                }
+                            }
+                        }
+                        .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                    }
+                    Text(community.isDirectAPIConfigured
+                         ? "Direct uploads enabled — users can upload GIF, MP4, MOV, WebM, PNG, JPG, WebP & HEIC straight inside KinetiDesk."
+                         : "Not connected yet — browsing falls back to the read-only catalog URL below until you paste a Worker URL.")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(community.isDirectAPIConfigured ? DWTheme.success : DWTheme.textMuted)
+                }
+                Divider().background(DWTheme.border)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Fallback Catalog URL (Read-Only)")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(DWTheme.textSecondary)
+                    HStack(spacing: 6) {
+                        TextField("https://raw.githubusercontent.com/…/catalog.json", text: binding(\.communityCatalogURL))
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(DWTheme.textPrimary)
+                            .padding(6)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(DWTheme.bgPanel))
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(DWTheme.border, lineWidth: 0.8))
+                        Button("Sync") {
+                            community.refresh()
+                        }
+                        .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                    }
+                }
+            }
+
+            settingsCard {
+                HStack {
+                    DWSectionHeader(title: "Setup Guide — Enable Direct Uploads (Free)", icon: "list.number")
+                    Spacer()
+                    Button("Copy Commands") {
+                        let cmds = """
+                        cd community-api
+                        npm install
+                        npx wrangler login
+                        npx wrangler r2 bucket create kinetidesk-community
+                        npx wrangler d1 create kinetidesk-community-db
+                        # Paste the printed database_id into community-api/wrangler.toml
+                        npm run db:init
+                        npx wrangler secret put ADMIN_KEY
+                        npm run deploy
+                        """
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(cmds, forType: .string)
+                        store.showToast("Copied setup commands!")
+                    }
+                    .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                }
+                Text("1. Create a free Cloudflare account at dash.cloudflare.com and enable R2 (10 GB free, zero bandwidth fees).")
+                Text("2. Make sure Node.js 20+ is installed, then open a terminal in the repo's `community-api/` folder.")
+                Text("3. Run `npm install` and `npx wrangler login` to sign in to Cloudflare.")
+                Text("4. Create storage & database:\n   • `npx wrangler r2 bucket create kinetidesk-community`\n   • `npx wrangler d1 create kinetidesk-community-db`")
+                Text("5. Copy the printed `database_id` into `community-api/wrangler.toml`, then run `npm run db:init`.")
+                Text("6. Set your private moderation password with `npx wrangler secret put ADMIN_KEY` (used in Community → Review Queue).")
+                Text("7. Run `npm run deploy`, paste the printed `https://…workers.dev` URL above, and click **Test**.")
+            }
+            .font(.system(size: 11))
+            .foregroundColor(DWTheme.textSecondary)
+        }
+    }
+
     private var updatesSection: some View {
         settingsCard {
-            DWSectionHeader(title: "Updates & Community", icon: "arrow.triangle.2.circlepath")
+            DWSectionHeader(title: "App Updates", icon: "arrow.triangle.2.circlepath")
             DWToggleRow(
                 title: "Automatically Check for Updates",
                 subtitle: "Current version v\(updateManager.currentVersion) • Checks GitHub Releases",
@@ -671,54 +769,6 @@ struct SettingsSheet: View {
                 }
                 .buttonStyle(DWSecondaryButtonStyle(compact: true))
                 .disabled(updateManager.isChecking)
-            }
-            Divider().background(DWTheme.border)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Community API URL (Direct In-App Uploads)")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(DWTheme.textSecondary)
-                HStack(spacing: 6) {
-                    TextField("https://kinetidesk-community-api.<you>.workers.dev", text: binding(\.communityAPIBaseURL))
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundColor(DWTheme.textPrimary)
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(DWTheme.bgPanel))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(DWTheme.border, lineWidth: 0.8))
-                    Button("Test") {
-                        Task { @MainActor in
-                            do {
-                                let h = try await community.checkHealth()
-                                store.showToast("Connected! Max upload: \(h.maxUploadMB ?? 100) MB")
-                            } catch {
-                                store.showToast(error.localizedDescription)
-                            }
-                        }
-                    }
-                    .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                }
-                Text("Leave blank to fall back to the read-only catalog URL below. See community-api/README.md for the free 2-minute Cloudflare setup.")
-                    .font(.system(size: 10))
-                    .foregroundColor(DWTheme.textMuted)
-            }
-            Divider().background(DWTheme.border)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Fallback Catalog URL")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(DWTheme.textSecondary)
-                HStack(spacing: 6) {
-                    TextField("https://raw.githubusercontent.com/…/catalog.json", text: binding(\.communityCatalogURL))
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundColor(DWTheme.textPrimary)
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(DWTheme.bgPanel))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(DWTheme.border, lineWidth: 0.8))
-                    Button("Sync") {
-                        community.refresh()
-                    }
-                    .buttonStyle(DWSecondaryButtonStyle(compact: true))
-                }
             }
         }
     }
