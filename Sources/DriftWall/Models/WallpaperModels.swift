@@ -352,6 +352,7 @@ struct AppSettings: Codable, Equatable {
     var highContrast: Bool = false
     var largerControls: Bool = false
     var showFocusRings: Bool = true
+    var showMatureContent: Bool = false
     var activeWallpaperByDisplay: [String: UUID] = [:]
 
     var activePalette: AppThemePalette {
@@ -406,6 +407,7 @@ struct AppSettings: Codable, Equatable {
         highContrast = try c.decodeIfPresent(Bool.self, forKey: .highContrast) ?? false
         largerControls = try c.decodeIfPresent(Bool.self, forKey: .largerControls) ?? false
         showFocusRings = try c.decodeIfPresent(Bool.self, forKey: .showFocusRings) ?? true
+        showMatureContent = try c.decodeIfPresent(Bool.self, forKey: .showMatureContent) ?? false
         activeWallpaperByDisplay = try c.decodeIfPresent([String: UUID].self, forKey: .activeWallpaperByDisplay) ?? [:]
         lastSelectedDisplayKey = try c.decodeIfPresent(String.self, forKey: .lastSelectedDisplayKey) ?? "ALL"
     }

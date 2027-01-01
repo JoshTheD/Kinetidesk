@@ -600,15 +600,77 @@ private func runNewFeatureTests() {
           !a11yReloaded.settings.showFocusRings)
 
     // Background / menu bar icon visibility & settings categories
-    check("Settings categories cover all sections including desktop & accessibility",
-          SettingsCategory.allCases.count == 8 &&
+    check("Settings categories cover all sections including desktop, accessibility & safety",
+          SettingsCategory.allCases.count == 9 &&
           SettingsCategory.desktop.searchKeywords.contains("menu bar") &&
-          a11yStore.settings.showMenuBarIcon == true)
+          SettingsCategory.safety.searchKeywords.contains("18+") &&
+          a11yStore.settings.showMenuBarIcon == true &&
+          a11yStore.settings.showMatureContent == false)
     a11yStore.settings.showMenuBarIcon = false
+    a11yStore.settings.showMatureContent = true
     a11yStore.saveSettings()
     let bgReloaded = WallpaperStore(baseDirectoryURL: a11yDir, seedPresets: false)
-    check("Menu bar icon hidden setting persists across reloads/updates",
-          bgReloaded.settings.showMenuBarIcon == false)
+    check("Menu bar icon & 18+ age toggle persist across reloads/updates",
+          bgReloaded.settings.showMenuBarIcon == false &&
+          bgReloaded.settings.showMatureContent == true)
+
+    // ContentSafetyEngine screening (metadata + visual YCbCr skin-tone + false-positive guard)
+    let cleanPresetScan = ContentSafetyEngine.scanSync(
+        fileURL: presetsDir.appendingPathComponent("prism_wave.gif"),
+        title: "Classic Prism Wave",
+        description: "A passionfruit neon sunset loop",
+        tags: ["neon", "wave", "abstract"]
+    )
+    check("ContentSafetyEngine passes clean preset & ignores substring false positives",
+          !cleanPresetScan.isFlagged && cleanPresetScan.suggestedRating == .everyone,
+          "reasons=\(cleanPresetScan.reasons)")
+
+    let keywordScan = ContentSafetyEngine.scanSync(
+        fileURL: nil,
+        title: "Late Night Wallpaper",
+        description: "nsfw explicit loop",
+        tags: ["art"]
+    )
+    check("ContentSafetyEngine flags explicit metadata keywords",
+          keywordScan.isFlagged && keywordScan.suggestedRating == .mature18)
+
+    // Synthetic high skin-tone image test
+    let skinURL = a11yDir.appendingPathComponent("skin_test.png")
+    if let ctx = CGContext(
+        data: nil, width: 120, height: 80, bitsPerComponent: 8, bytesPerRow: 120 * 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) {
+        ctx.setFillColor(CGColor(red: 0.85, green: 0.62, blue: 0.48, alpha: 1.0))
+        ctx.fill(CGRect(x: 0, y: 0, width: 120, height: 80))
+        if let cg = ctx.makeImage(),
+           let dest = CGImageDestinationCreateWithURL(skinURL as CFURL, "public.png" as CFString, 1, nil) {
+            CGImageDestinationAddImage(dest, cg, nil)
+            CGImageDestinationFinalize(dest)
+            let visualScan = ContentSafetyEngine.scanSync(fileURL: skinURL, title: "Sunset", description: "", tags: [])
+            check("ContentSafetyEngine flags high skin-tone visual frames",
+                  visualScan.isFlagged && visualScan.flaggedFrameCount >= 1)
+        }
+    }
+
+    // CommunityWallpaper legacy ageRating decoding + admin review issue URL
+    let legacyCommJSON = ##"{"id":"old","title":"Old","author":"@a","kind":"gif","url":"https://example.com/a.gif","tags":["nsfw"]}"##.data(using: .utf8)!
+    let legacyComm = try? JSONDecoder().decode(CommunityWallpaper.self, from: legacyCommJSON)
+    check("CommunityWallpaper treats legacy nsfw-tagged item as 18+",
+          legacyComm != nil && legacyComm!.isMature)
+
+    let adminURL = commSvc.buildGitHubIssueURL(
+        title: "Flagged Loop",
+        author: "@josh",
+        description: "Test",
+        tags: ["art"],
+        gifURLOrPlaceholder: "drag here",
+        ageRating: .everyone,
+        pendingAdminReview: true,
+        safetyReasons: ["High skin-tone visual concentration"]
+    )
+    check("CommunityService adds needs-admin-review label for admin approval submissions",
+          adminURL != nil && adminURL!.absoluteString.contains("needs-admin-review"))
 }
 
 @main

@@ -1,7 +1,7 @@
 # Maintainer: JoshTheD <JoshTheD@users.noreply.github.com>
 # Compatible with Arch Linux, CachyOS, EndeavourOS, Manjaro, Garuda & Arch derivatives.
 pkgname=kinetidesk-bin
-pkgver=1.3.5
+pkgver=1.3.6
 pkgrel=1
 pkgdesc="Live GIF & HTML5 wallpaper studio inspired by Wallpaper Engine"
 arch=('x86_64')

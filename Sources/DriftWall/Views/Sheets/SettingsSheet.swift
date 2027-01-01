@@ -9,6 +9,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     case performance
     case rotation
     case accessibility
+    case safety
     case updates
     case storage
 
@@ -22,6 +23,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .performance: return "Performance"
         case .rotation: return "Rotation"
         case .accessibility: return "Accessibility"
+        case .safety: return "Safety & Age Ratings"
         case .updates: return "Updates & Community"
         case .storage: return "Storage"
         }
@@ -30,6 +32,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var shortTitle: String {
         switch self {
         case .desktop: return "Desktop"
+        case .safety: return "Safety"
         case .updates: return "Updates"
         default: return title
         }
@@ -43,6 +46,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .performance: return "bolt.shield.fill"
         case .rotation: return "repeat"
         case .accessibility: return "accessibility"
+        case .safety: return "shield.lefthalf.filled"
         case .updates: return "arrow.triangle.2.circlepath"
         case .storage: return "internaldrive.fill"
         }
@@ -56,6 +60,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .performance: return Color(hex: "#FF9F38")
         case .rotation: return Color(hex: "#28C77F")
         case .accessibility: return Color(hex: "#007AFF")
+        case .safety: return Color(hex: "#FF453A")
         case .updates: return Color(hex: "#20C9B0")
         case .storage: return Color(hex: "#7C8798")
         }
@@ -74,7 +79,9 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .rotation:
             return "rotation playlist cycle timer interval shuffle favorites scope auto change"
         case .accessibility:
-            return "accessibility reduce motion high contrast borders larger controls keyboard focus rings voiceover readable"
+            return "accessibility reduce motion high contrast larger controls keyboard focus rings voiceover readable"
+        case .safety:
+            return "safety age rating 18+ mature nsfw nudity explicit filter moderation admin approval hide show adult"
         case .updates:
             return "updates check version github releases auto community catalog url sync"
         case .storage:
@@ -353,6 +360,8 @@ struct SettingsSheet: View {
                 rotationSection
             case .accessibility:
                 accessibilitySection
+            case .safety:
+                safetySection
             case .updates:
                 updatesSection
             case .storage:
@@ -610,6 +619,22 @@ struct SettingsSheet: View {
                 subtitle: "Keep clear outlines visible when navigating by keyboard",
                 isOn: binding(\.showFocusRings)
             )
+        }
+    }
+
+    private var safetySection: some View {
+        settingsCard {
+            DWSectionHeader(title: "Content Safety & Age Ratings", icon: "shield.lefthalf.filled")
+            DWToggleRow(
+                title: "Show 18+ Community Wallpapers",
+                subtitle: "When off (default), wallpapers rated 18+ or tagged NSFW are hidden from the Community page",
+                isOn: binding(\.showMatureContent)
+            )
+            Divider().background(DWTheme.border)
+            Text("When sharing a wallpaper, KinetiDesk runs an automatic on-device heuristic check on sampled frames and metadata. If flagged, you can submit for admin approval, tag as 18+, or cancel the upload. Automated screening is a helper and not a replacement for human review.")
+                .font(.system(size: 10.5))
+                .foregroundColor(DWTheme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

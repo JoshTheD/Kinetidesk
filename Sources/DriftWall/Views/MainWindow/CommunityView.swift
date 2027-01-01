@@ -10,18 +10,38 @@ struct CommunityView: View {
 
     @State private var searchText: String = ""
     @State private var selectedTag: String = "All"
+    @State private var ageFilter: AgeRatingFilter = .safe
 
     private let columns = [
         GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 14)
     ]
 
+    private var effectiveAgeFilter: AgeRatingFilter {
+        store.settings.showMatureContent ? ageFilter : .safe
+    }
+
+    private var hiddenMatureCount: Int {
+        guard !store.settings.showMatureContent else { return 0 }
+        return community.items.filter { $0.isMature }.count
+    }
+
+    private var visibleBaseItems: [CommunityWallpaper] {
+        community.items.filter { item in
+            switch effectiveAgeFilter {
+            case .safe: return !item.isMature
+            case .all: return true
+            case .matureOnly: return item.isMature
+            }
+        }
+    }
+
     private var allTags: [String] {
-        let set = Set(community.items.flatMap { $0.tags })
+        let set = Set(visibleBaseItems.flatMap { $0.tags })
         return ["All"] + set.sorted()
     }
 
     private var filteredItems: [CommunityWallpaper] {
-        community.items.filter { item in
+        visibleBaseItems.filter { item in
             let matchesTag = (selectedTag == "All") || item.tags.contains(selectedTag)
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let matchesQuery = q.isEmpty
@@ -99,6 +119,47 @@ struct CommunityView: View {
                         .padding(10)
                         .background(RoundedRectangle(cornerRadius: 10).fill(DWTheme.warning.opacity(0.12)))
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(DWTheme.warning.opacity(0.4), lineWidth: 0.8))
+                    }
+
+                    // Age Rating Filter Row
+                    HStack(spacing: 8) {
+                        Label("Rating:", systemImage: "shield.lefthalf.filled")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(DWTheme.textSecondary)
+
+                        ForEach(AgeRatingFilter.allCases) { option in
+                            let allowed = store.settings.showMatureContent || option == .safe
+                            if allowed {
+                                let isSel = effectiveAgeFilter == option
+                                Button {
+                                    ageFilter = option
+                                } label: {
+                                    Text(option.label)
+                                        .font(.system(size: 11, weight: isSel ? .semibold : .medium))
+                                        .foregroundColor(isSel ? DWTheme.accentInk : DWTheme.textSecondary)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4.5)
+                                        .background(
+                                            Capsule().fill(
+                                                isSel
+                                                    ? (option == .matureOnly ? DWTheme.danger : DWTheme.accent)
+                                                    : (DWTheme.current.isLight ? Color.black : Color.white).opacity(0.06)
+                                            )
+                                        )
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Filter by \(option.label)")
+                                .accessibilityAddTraits(isSel ? .isSelected : [])
+                            }
+                        }
+
+                        if hiddenMatureCount > 0 {
+                            Text("\(hiddenMatureCount) 18+ hidden (enable in Settings → Safety)")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(DWTheme.textMuted)
+                        }
+                        Spacer()
                     }
 
                     // Tag Filter Pills
@@ -203,6 +264,9 @@ struct CommunityView: View {
                 HStack(spacing: 5) {
                     DWBadge(text: item.kind.label, color: item.kind == .gif ? DWTheme.accent : DWTheme.accentSecondary)
                     DWBadge(text: item.resolutionLabel, color: .white.opacity(0.75))
+                    if item.isMature {
+                        DWBadge(text: "18+", color: DWTheme.danger, solid: true)
+                    }
                     Spacer()
                     if installed {
                         DWBadge(text: "INSTALLED", color: DWTheme.success, solid: true)

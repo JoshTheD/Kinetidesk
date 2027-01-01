@@ -21,12 +21,70 @@ struct CommunityWallpaper: Identifiable, Codable, Equatable, Hashable {
     var height: Int?
     var frameCount: Int?
     var dateAdded: String?
+    var ageRating: AgeRating = .everyone
+
+    var isMature: Bool {
+        if ageRating == .mature18 { return true }
+        return tags.contains { ["18+", "nsfw", "r18", "r-18", "explicit"].contains($0.lowercased()) }
+    }
 
     var resolutionLabel: String {
         if let w = width, let h = height {
             return "\(w)×\(h)"
         }
         return kind.label
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, author, description, kind, url, thumbnailURL, tags, width, height, frameCount, dateAdded, ageRating
+    }
+
+    init(
+        id: String,
+        title: String,
+        author: String,
+        description: String?,
+        kind: WallpaperKind,
+        url: String,
+        thumbnailURL: String?,
+        tags: [String],
+        width: Int?,
+        height: Int?,
+        frameCount: Int?,
+        dateAdded: String?,
+        ageRating: AgeRating = .everyone
+    ) {
+        self.id = id
+        self.title = title
+        self.author = author
+        self.description = description
+        self.kind = kind
+        self.url = url
+        self.thumbnailURL = thumbnailURL
+        self.tags = tags
+        self.width = width
+        self.height = height
+        self.frameCount = frameCount
+        self.dateAdded = dateAdded
+        self.ageRating = ageRating
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        author = try c.decode(String.self, forKey: .author)
+        description = try c.decodeIfPresent(String.self, forKey: .description)
+        kind = try c.decode(WallpaperKind.self, forKey: .kind)
+        url = try c.decode(String.self, forKey: .url)
+        thumbnailURL = try c.decodeIfPresent(String.self, forKey: .thumbnailURL)
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        width = try c.decodeIfPresent(Int.self, forKey: .width)
+        height = try c.decodeIfPresent(Int.self, forKey: .height)
+        frameCount = try c.decodeIfPresent(Int.self, forKey: .frameCount)
+        dateAdded = try c.decodeIfPresent(String.self, forKey: .dateAdded)
+        let rawRating = try c.decodeIfPresent(String.self, forKey: .ageRating)
+        ageRating = (rawRating == "18+" || rawRating == "mature18") ? .mature18 : .everyone
     }
 }
 
@@ -160,8 +218,23 @@ final class CommunityService: ObservableObject {
 
     // MARK: - Publishing
 
-    func buildGitHubIssueURL(title: String, author: String, description: String, tags: [String], gifURLOrPlaceholder: String) -> URL? {
+    func buildGitHubIssueURL(
+        title: String,
+        author: String,
+        description: String,
+        tags: [String],
+        gifURLOrPlaceholder: String,
+        ageRating: AgeRating = .everyone,
+        pendingAdminReview: Bool = false,
+        safetyReasons: [String] = []
+    ) -> URL? {
         var components = URLComponents(string: "https://github.com/JoshTheD/Kinetidesk/issues/new")!
+        let finalTags = ageRating == .mature18
+            ? Array(Set(tags + ["18+"]))
+            : tags
+        let reviewNote = pendingAdminReview
+            ? "Pending Admin Approval" + (safetyReasons.isEmpty ? "" : "\n\nSafety Check Notes:\n- " + safetyReasons.joined(separator: "\n- "))
+            : "Standard Submission"
         let body = """
         ### Wallpaper Title
         \(title)
@@ -169,8 +242,14 @@ final class CommunityService: ObservableObject {
         ### Author
         \(author.isEmpty ? "Anonymous" : author)
 
+        ### Age Rating
+        \(ageRating.fullLabel)
+
+        ### Review Status
+        \(reviewNote)
+
         ### Tags
-        \(tags.joined(separator: ", "))
+        \(finalTags.joined(separator: ", "))
 
         ### Description
         \(description.isEmpty ? "Shared from KinetiDesk Design Studio" : description)
@@ -178,8 +257,11 @@ final class CommunityService: ObservableObject {
         ### GIF File or Direct URL
         \(gifURLOrPlaceholder)
         """
+        var labels = ["community-wallpaper"]
+        if pendingAdminReview { labels.append("needs-admin-review") }
+        if ageRating == .mature18 { labels.append("rating:18+") }
         components.queryItems = [
-            URLQueryItem(name: "labels", value: "community-wallpaper"),
+            URLQueryItem(name: "labels", value: labels.joined(separator: ",")),
             URLQueryItem(name: "title", value: "[Community] \(title)"),
             URLQueryItem(name: "body", value: body)
         ]
@@ -193,6 +275,7 @@ final class CommunityService: ObservableObject {
         author: String,
         description: String,
         tags: [String],
+        ageRating: AgeRating = .everyone,
         repo: String = "JoshTheD/Kinetidesk",
         token: String
     ) async throws -> CommunityWallpaper {
@@ -222,6 +305,9 @@ final class CommunityService: ObservableObject {
 
         let rawURL = "https://raw.githubusercontent.com/\(repo)/main/\(repoGifPath)"
         let iso = ISO8601DateFormatter().string(from: Date())
+        let finalTags = ageRating == .mature18
+            ? Array(Set(tags + ["18+"]))
+            : tags
         let entry = CommunityWallpaper(
             id: slug,
             title: title,
@@ -230,11 +316,12 @@ final class CommunityService: ObservableObject {
             kind: .gif,
             url: rawURL,
             thumbnailURL: nil,
-            tags: tags,
+            tags: finalTags,
             width: meta?.width,
             height: meta?.height,
             frameCount: meta?.frameCount,
-            dateAdded: iso
+            dateAdded: iso,
+            ageRating: ageRating
         )
 
         var updated = existingCatalog

@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.5' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.6' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -83,7 +83,7 @@ function renderAll() {
 
   // Theme & Status
   applyActiveTheme();
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.5'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.6'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   renderSidebarWidgets();
@@ -398,11 +398,84 @@ async function syncCommunity() {
   }
 }
 
+const EXPLICIT_TERMS = ['nsfw', 'r18', 'r-18', 'nude', 'nudes', 'nudity', 'naked', 'porn', 'porno', 'pornography', 'hentai', 'xxx', 'erotic', 'explicit', 'lewd', 'ecchi', 'fetish', 'boobs', 'breasts', 'genital', 'lingerie', 'onlyfans', 'sex', 'sexual', 'topless'];
+let commRatingFilter = 'safe';
+
+function isCommunityMature(item) {
+  if (!item) return false;
+  if (item.ageRating === '18+' || item.ageRating === 'mature18') return true;
+  return (item.tags || []).some(t => ['18+', 'nsfw', 'r18', 'r-18', 'explicit'].includes(String(t).toLowerCase()));
+}
+
+async function scanUploadSafety(file, title, desc, tags) {
+  const reasons = [];
+  const text = `${title} ${desc} ${tags.join(' ')}`.toLowerCase();
+  const hits = EXPLICIT_TERMS.filter(term => {
+    const esc = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<![a-z0-9])${esc}(?![a-z0-9])`, 'i').test(text);
+  });
+  if (hits.length) reasons.push(`Potential explicit/18+ keywords detected (${hits.slice(0, 3).join(', ')})`);
+  if (text.includes('18+')) reasons.push('Submission details explicitly reference 18+ content');
+  if (file) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const w = 96, h = 64;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext('2d');
+      ctx.drawImage(bmp, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+      let total = 0, skin = 0, cTotal = 0, cSkin = 0;
+      const cx0 = Math.floor(w / 5), cx1 = w - cx0, cy0 = Math.floor(h / 5), cy1 = h - cy0;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          if (data[i + 3] < 20) continue;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          const sat = mx > 0 ? (mx - mn) / mx : 0;
+          const yv = 0.299 * r + 0.587 * g + 0.114 * b;
+          const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+          const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+          const isSkin = yv >= 58 && yv <= 238 && sat >= 0.18 && sat <= 0.78 && cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173 && r > g && r > b;
+          total++; if (isSkin) skin++;
+          if (x >= cx0 && x <= cx1 && y >= cy0 && y <= cy1) { cTotal++; if (isSkin) cSkin++; }
+        }
+      }
+      const overall = total ? skin / total : 0;
+      const center = cTotal ? cSkin / cTotal : 0;
+      if (center >= 0.42 || overall >= 0.36) {
+        reasons.push(`High skin-tone visual concentration detected (${Math.round(Math.max(overall, center) * 100)}%)`);
+      }
+      if (bmp.close) bmp.close();
+    } catch {}
+  }
+  return { isFlagged: reasons.length > 0, reasons };
+}
+
 function renderCommunity() {
   const tagsWrap = $('comm-tags');
   const grid = $('comm-grid');
+  const ratingSel = $('comm-rating');
   if (!tagsWrap || !grid) return;
-  const tags = ['All', ...Array.from(new Set(communityItems.flatMap(i => i.tags || []))).sort()];
+
+  const allowMature = Boolean(state.settings.showMatureContent);
+  if (ratingSel) {
+    const opts = allowMature
+      ? [['safe', 'All Ages'], ['all', 'All Ratings'], ['mature', '18+ Only']]
+      : [['safe', 'All Ages']];
+    if (!allowMature) commRatingFilter = 'safe';
+    ratingSel.innerHTML = opts.map(([v, l]) => `<option value="${v}" ${commRatingFilter === v ? 'selected' : ''}>${l}</option>`).join('');
+  }
+
+  const base = communityItems.filter(i => {
+    const mature = isCommunityMature(i);
+    if (!allowMature) return !mature;
+    if (commRatingFilter === 'safe') return !mature;
+    if (commRatingFilter === 'mature') return mature;
+    return true;
+  });
+  const tags = ['All', ...Array.from(new Set(base.flatMap(i => i.tags || []))).sort()];
   tagsWrap.innerHTML = '';
   for (const t of tags) {
     const b = document.createElement('button');
@@ -412,7 +485,7 @@ function renderCommunity() {
     tagsWrap.appendChild(b);
   }
   const q = ($('comm-search')?.value || '').trim().toLowerCase();
-  const filtered = communityItems.filter(i => {
+  const filtered = base.filter(i => {
     if (commTag !== 'All' && !(i.tags || []).includes(commTag)) return false;
     if (q && !`${i.title} ${i.author} ${(i.tags || []).join(' ')}`.toLowerCase().includes(q)) return false;
     return true;
@@ -420,13 +493,15 @@ function renderCommunity() {
   grid.innerHTML = '';
   for (const item of filtered) {
     const installed = state.items.some(l => (l.tags || []).includes(`community:${item.id}`));
+    const mature = isCommunityMature(item);
     const card = document.createElement('div');
     card.className = 'card' + (installed ? ' active' : '');
     card.innerHTML = `
       <div class="card-thumb">
-        <img src="${item.thumbnailURL || item.url}" alt="" loading="lazy">
+        <img src="${escapeHTML(item.thumbnailURL || item.url)}" alt="" loading="lazy">
         <div class="card-badges">
           <span class="badge ${item.kind}">${item.kind.toUpperCase()}</span>
+          ${mature ? '<span class="badge" style="background:var(--danger);color:#fff;border:0">18+</span>' : ''}
           ${installed ? '<span class="badge live">INSTALLED</span>' : ''}
         </div>
       </div>
@@ -744,6 +819,11 @@ function openWidgetCustomizer() {
     const inactive = WIDGET_DEFS.filter(w => !active.includes(w.id));
     const activeRows = active.map((id, i) => {
       const def = WIDGET_DEFS.find(w => w.id === id);
+      if (catId === 'safety') return `
+        <div class="settings-card">
+          <label class="field-row"><span>Show 18+ Community Wallpapers</span><input type="checkbox" id="s-mature" ${draft.showMatureContent ? 'checked' : ''}></label>
+          <div class="muted small">When off (default), 18+ and NSFW-tagged wallpapers are hidden from the Community Hub. Uploads are automatically scanned before submission with options for admin approval, 18+ tagging, or cancelling.</div>
+        </div>`;
       return `<div class="widget-row">
         <span>${escapeHTML(def ? def.label : id)}</span>
         <div class="spacer"></div>
@@ -825,11 +905,66 @@ function bindUI() {
   $('search-input').oninput = () => renderAll();
   $('sort-select').onchange = () => renderAll();
   $('comm-search').oninput = () => renderCommunity();
+  if ($('comm-rating')) $('comm-rating').onchange = () => { commRatingFilter = $('comm-rating').value; renderCommunity(); };
   $('btn-comm-sync').onclick = () => syncCommunity();
-  $('btn-comm-share').onclick = () => {
-    const url = 'https://github.com/JoshTheD/Kinetidesk/issues/new?labels=community-wallpaper&title=%5BCommunity%5D+';
-    window.driftwall.openExternal(url);
-  };
+  $('btn-comm-share').onclick = () => showModal(`
+    <h3>Share GIF to Community</h3>
+    <p class="muted small">Every upload runs an automatic on-device safety check before submission.</p>
+    <label class="field">Title<input id="sh-title" placeholder="Aurora Loop"></label>
+    <label class="field">Tags (comma separated)<input id="sh-tags" value="community, gif"></label>
+    <label class="field">Age Rating
+      <select id="sh-rating">
+        <option value="everyone">All Ages (SFW)</option>
+        <option value="18+">18+ (Mature)</option>
+      </select>
+    </label>
+    <label class="field">Optional GIF/Image to Scan<input id="sh-file" type="file" accept="image/*,.gif"></label>
+    <div id="sh-warning" class="hidden" style="padding:10px;border-radius:10px;border:1px solid var(--warning);background:rgba(255,184,77,0.10);display:flex;flex-direction:column;gap:8px">
+      <strong style="color:var(--warning)">Possible Mature / Explicit Content Detected</strong>
+      <div id="sh-reasons" class="small"></div>
+      <div class="muted small">On-device heuristic screening is a helper and not a guarantee. Choose how to proceed:</div>
+      <button class="btn secondary full" id="sh-admin">Submit for Admin Approval</button>
+      <button class="btn primary full" id="sh-18">Tag as 18+ & Continue</button>
+      <button class="btn danger full" id="sh-abort">Do Not Upload</button>
+    </div>
+    <div class="row" id="sh-actions">
+      <div class="spacer"></div>
+      <button class="btn secondary" id="sh-cancel">Cancel</button>
+      <button class="btn primary" id="sh-go">Check & Submit</button>
+    </div>
+  `, (close) => {
+    const openIssue = (rating, adminReview, reasons = []) => {
+      const title = $('sh-title').value.trim() || 'Community Wallpaper';
+      const tags = $('sh-tags').value.split(',').map(t => t.trim()).filter(Boolean);
+      if (rating === '18+' && !tags.includes('18+')) tags.push('18+');
+      const labels = ['community-wallpaper'];
+      if (adminReview) labels.push('needs-admin-review');
+      if (rating === '18+') labels.push('rating:18+');
+      const body = `### Wallpaper Title\n${title}\n\n### Age Rating\n${rating === '18+' ? '18+ (Mature)' : 'All Ages (SFW)'}\n\n### Review Status\n${adminReview ? 'Pending Admin Approval\n' + reasons.map(r => '- ' + r).join('\n') : 'Standard Submission'}\n\n### Tags\n${tags.join(', ')}\n\n### GIF File or Direct URL\n<!-- Drag & drop your GIF here -->`;
+      const url = `https://github.com/JoshTheD/Kinetidesk/issues/new?labels=${encodeURIComponent(labels.join(','))}&title=${encodeURIComponent('[Community] ' + title)}&body=${encodeURIComponent(body)}`;
+      window.driftwall.openExternal(url);
+      close();
+    };
+    $('sh-cancel').onclick = close;
+    $('sh-abort').onclick = close;
+    $('sh-go').onclick = async () => {
+      const rating = $('sh-rating').value;
+      const title = $('sh-title').value.trim();
+      const tags = $('sh-tags').value.split(',').map(t => t.trim()).filter(Boolean);
+      const file = $('sh-file').files?.[0] || null;
+      if (rating === '18+') { openIssue('18+', false); return; }
+      const res = await scanUploadSafety(file, title, '', tags);
+      if (res.isFlagged) {
+        $('sh-reasons').innerHTML = res.reasons.map(r => `• ${escapeHTML(r)}`).join('<br>');
+        $('sh-warning').classList.remove('hidden');
+        $('sh-actions').classList.add('hidden');
+        $('sh-admin').onclick = () => openIssue(rating, true, res.reasons);
+        $('sh-18').onclick = () => openIssue('18+', false);
+      } else {
+        openIssue('everyone', false);
+      }
+    };
+  });
 
   $('hero-pause').onclick = () => window.driftwall.togglePause();
   if ($('brand-version')) $('brand-version').onclick = async () => {
@@ -885,6 +1020,7 @@ function bindUI() {
       { id: 'desktop', label: 'Desktop', icon: '🖥', color: '#4C7DFF', kw: 'background tray menu bar icon hide run keep running linux wayland x11' },
       { id: 'performance', label: 'Performance', icon: '⚡', color: '#FF9F38', kw: 'fps 15 30 60 eco balanced smooth battery gpu pause' },
       { id: 'accessibility', label: 'Accessibility', icon: '♿', color: '#007AFF', kw: 'reduce motion high contrast larger controls ui scale text readable' },
+      { id: 'safety', label: 'Safety', icon: '🛡', color: '#FF453A', kw: 'safety age rating 18+ mature nsfw nudity explicit filter moderation adult' },
       { id: 'updates', label: 'Updates', icon: '↻', color: '#20C9B0', kw: 'update check version github community catalog url sync' }
     ];
     let activeCat = 'appearance';
@@ -895,6 +1031,7 @@ function bindUI() {
       performanceProfile: s.performanceProfile || 'balanced',
       keepRunningInTray: s.keepRunningInTray !== false,
       showMenuBarIcon: s.showMenuBarIcon !== false,
+      showMatureContent: Boolean(s.showMatureContent),
       pauseOnBattery: Boolean(s.pauseOnBattery),
       autoCheckUpdates: s.autoCheckUpdates !== false,
       reduceMotion: Boolean(s.reduceMotion),
@@ -959,6 +1096,11 @@ function bindUI() {
             </select>
           </label>
         </div>`;
+      if (catId === 'safety') return `
+        <div class="settings-card">
+          <label class="field-row"><span>Show 18+ Community Wallpapers</span><input type="checkbox" id="s-mature" ${draft.showMatureContent ? 'checked' : ''}></label>
+          <div class="muted small">When off (default), 18+ and NSFW-tagged wallpapers are hidden from the Community Hub. Uploads are automatically scanned before submission with options for admin approval, 18+ tagging, or cancelling.</div>
+        </div>`;
       return `
         <div class="settings-card">
           <label class="field-row"><span>Auto-Check Updates</span><input type="checkbox" id="s-upd" ${draft.autoCheckUpdates ? 'checked' : ''}></label>
@@ -980,6 +1122,7 @@ function bindUI() {
       bindChk('s-sync-theme', 'syncPresetsToTheme');
       bindChk('s-tray', 'keepRunningInTray');
       bindChk('s-show-tray', 'showMenuBarIcon');
+      bindChk('s-mature', 'showMatureContent');
       bindChk('s-bat', 'pauseOnBattery');
       bindChk('s-upd', 'autoCheckUpdates');
       bindChk('s-reduce-motion', 'reduceMotion');
@@ -1050,7 +1193,12 @@ function bindUI() {
       const curCat = cats.find(c => c.id === activeCat) || cats[0];
       const catButtons = cats.map(c => {
         const hi = q ? matched.includes(c) : c.id === activeCat;
-        return `<button class="settings-cat${hi ? ' active' : ''}" data-cat="${c.id}">
+        if (catId === 'safety') return `
+        <div class="settings-card">
+          <label class="field-row"><span>Show 18+ Community Wallpapers</span><input type="checkbox" id="s-mature" ${draft.showMatureContent ? 'checked' : ''}></label>
+          <div class="muted small">When off (default), 18+ and NSFW-tagged wallpapers are hidden from the Community Hub. Uploads are automatically scanned before submission with options for admin approval, 18+ tagging, or cancelling.</div>
+        </div>`;
+      return `<button class="settings-cat${hi ? ' active' : ''}" data-cat="${c.id}">
           <span class="cat-badge" style="background:${c.color}">${c.icon}</span>
           <span>${c.label}</span>
         </button>`;
@@ -1106,6 +1254,7 @@ function bindUI() {
           performanceProfile: draft.performanceProfile,
           keepRunningInTray: draft.keepRunningInTray,
           showMenuBarIcon: draft.showMenuBarIcon,
+          showMatureContent: draft.showMatureContent,
           pauseOnBattery: draft.pauseOnBattery,
           autoCheckUpdates: draft.autoCheckUpdates,
           reduceMotion: draft.reduceMotion,

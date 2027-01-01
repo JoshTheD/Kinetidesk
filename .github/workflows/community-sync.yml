@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.event.label.name == 'approved' && contains(github.event.issue.labels.*.name, 'community-wallpaper')
+    if: github.event.label.name == 'approved' && contains(github.event.issue.labels.*.name, 'community-wallpaper') && !contains(github.event.issue.labels.*.name, 'needs-admin-review')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -40,8 +40,13 @@ jobs:
           title = section("Wallpaper Title") or issue_title or f"Community Wallpaper #{issue_num}"
           author = section("Author") or f"@{os.environ.get('ISSUE_AUTHOR', 'community')}"
           desc = section("Description")
+          raw_rating = section("Age Rating").lower()
           raw_tags = section("Tags")
           tags = [t.strip().lower() for t in raw_tags.split(",") if t.strip()] or ["community", "gif"]
+          is_mature = ("18+" in raw_rating) or ("mature" in raw_rating) or any(t in ("18+", "nsfw", "r18", "r-18") for t in tags)
+          age_rating = "18+" if is_mature else "everyone"
+          if is_mature and "18+" not in tags:
+              tags.append("18+")
           gif_block = section("GIF File or Direct URL")
 
           url_match = re.search(r"https?://[^\s\)\]>\"']+", gif_block)
@@ -77,6 +82,7 @@ jobs:
               "kind": "gif",
               "url": f"https://raw.githubusercontent.com/{repo}/main/community/gifs/{slug}.gif",
               "tags": tags,
+              "ageRating": age_rating,
               "dateAdded": now
           }
           catalog["updatedAt"] = now

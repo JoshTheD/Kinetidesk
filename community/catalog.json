@@ -13,7 +13,8 @@
       "width": 640,
       "height": 400,
       "frameCount": 42,
-      "dateAdded": "2026-12-30T19:26:00Z"
+      "dateAdded": "2026-12-30T19:26:00Z",
+      "ageRating": "everyone"
     },
     {
       "id": "starfall-bokeh-starter",
@@ -26,7 +27,8 @@
       "width": 640,
       "height": 400,
       "frameCount": 42,
-      "dateAdded": "2026-12-30T19:26:00Z"
+      "dateAdded": "2026-12-30T19:26:00Z",
+      "ageRating": "everyone"
     }
   ]
 }

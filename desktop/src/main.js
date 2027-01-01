@@ -122,6 +122,7 @@ function defaultSettings() {
     rotationScope: 'favorites',
     keepRunningInTray: true,
     showMenuBarIcon: true,
+    showMatureContent: false,
     autoCheckUpdates: true,
     communityCatalogURL: DEFAULT_COMMUNITY_URL,
     authorName: '',
