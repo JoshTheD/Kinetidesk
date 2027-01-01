@@ -69,7 +69,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     var searchKeywords: String {
         switch self {
         case .appearance:
-            return "appearance theme palette color catppuccin mocha macchiato frappe latte gruvbox nord tokyo dracula rose pine custom json upload import export sync preset background thumbnail"
+            return "appearance theme palette color catppuccin mocha macchiato frappe latte gruvbox nord tokyo dracula rose pine custom json upload import export sync preset background thumbnail advanced search filter file type dimensions resolution hex"
         case .widgets:
             return "sidebar widgets dock bottom left quick toggle fps refresh rate pause mute theme reset reorder customize"
         case .desktop:
@@ -394,6 +394,11 @@ struct SettingsSheet: View {
                 title: "Sync Pre-Designed Wallpapers to Theme",
                 subtitle: "Recolor built-in backgrounds and gallery thumbnails to match your active palette",
                 isOn: binding(\.syncPresetsToTheme)
+            )
+            DWToggleRow(
+                title: "Enable Advanced Search Filters",
+                subtitle: "Show file type, exact hex color tolerance, screen dimensions, and author filters in Community",
+                isOn: binding(\.showAdvancedSearch)
             )
 
             if let err = themeError {

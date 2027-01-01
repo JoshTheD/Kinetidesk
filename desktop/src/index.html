@@ -14,7 +14,7 @@
       <div>
         <div class="brand-title-row">
           <div class="brand-title">KinetiDesk</div>
-          <button id="brand-version" class="version-pill" title="Check for updates" aria-label="Check for updates">v1.3.7</button>
+          <button id="brand-version" class="version-pill" title="Check for updates" aria-label="Check for updates">v1.4.0</button>
         </div>
         <div class="brand-status"><span class="dot" id="status-dot"></span><span id="status-text">Live on Desktop</span></div>
       </div>
@@ -32,6 +32,8 @@
         <div class="nav-label">FILTERS</div>
         <button class="nav-item sub active" data-filter="all"><span>Installed</span><span class="pill" id="flt-all">0</span></button>
         <button class="nav-item sub" data-filter="gif"><span>GIFs</span><span class="pill" id="flt-gif">0</span></button>
+        <button class="nav-item sub" data-filter="video"><span>Videos</span><span class="pill" id="flt-video">0</span></button>
+        <button class="nav-item sub" data-filter="image"><span>Images</span><span class="pill" id="flt-image">0</span></button>
         <button class="nav-item sub" data-filter="web"><span>Web Pages</span><span class="pill" id="flt-web">0</span></button>
         <button class="nav-item sub" data-filter="fav"><span>Favorites</span><span class="pill" id="flt-fav">0</span></button>
         <button class="nav-item sub" data-filter="preset"><span>Built-in</span><span class="pill" id="flt-preset">0</span></button>
@@ -75,7 +77,7 @@
           <option value="type">Type</option>
         </select>
         <div class="spacer"></div>
-        <button class="btn secondary" id="btn-import-gif">+ GIF</button>
+        <button class="btn secondary" id="btn-import-gif">+ Media</button>
         <button class="btn secondary" id="btn-import-html">+ HTML</button>
         <button class="btn primary" id="btn-add-web">+ Website</button>
         <button class="btn secondary" id="btn-add-gif-url">GIF URL</button>
@@ -170,11 +172,18 @@
         <select id="comm-rating" class="select" aria-label="Filter by age rating">
           <option value="safe">All Ages</option>
         </select>
-        <input id="comm-search" class="search" type="search" placeholder="Search community…">
+        <select id="comm-motion" class="select" aria-label="Filter by motion">
+          <option value="all">All</option>
+          <option value="animated">Animated</option>
+          <option value="still">Still</option>
+        </select>
+        <input id="comm-search" class="search" type="search" placeholder="Search title, #hex, or color…">
         <button class="btn secondary" id="btn-comm-sync">Sync</button>
-        <button class="btn primary" id="btn-comm-share">Share GIF</button>
+        <button class="btn primary" id="btn-comm-share">Share Media</button>
       </header>
       <div class="content-scroll">
+        <div id="comm-colors" class="tags-row" style="margin-bottom:8px"></div>
+        <div id="comm-advanced" class="tags-row hidden" style="padding:8px 10px;border-radius:10px;background:var(--card);border:1px solid var(--accent-border);margin-bottom:10px;align-items:center"></div>
         <div id="comm-tags" class="tags-row"></div>
         <div id="comm-grid" class="grid"></div>
       </div>

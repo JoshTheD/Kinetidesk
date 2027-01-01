@@ -47,24 +47,32 @@ jobs:
           age_rating = "18+" if is_mature else "everyone"
           if is_mature and "18+" not in tags:
               tags.append("18+")
+          raw_kind = section("Media Type").lower()
+          raw_colors = section("Dominant Colors")
+          dominant_colors = [c.upper() for c in re.findall(r"#[0-9a-fA-F]{6}", raw_colors)][:5]
           gif_block = section("GIF File or Direct URL")
 
           url_match = re.search(r"https?://[^\s\)\]>\"']+", gif_block)
           if not url_match:
-              raise SystemExit("No GIF URL found in issue body.")
-          gif_url = url_match.group(0)
+              raise SystemExit("No media URL found in issue body.")
+          media_url = url_match.group(0)
+          url_ext = pathlib.Path(media_url.split("?")[0]).suffix.lower().lstrip(".")
+          allowed_exts = {"gif", "mp4", "mov", "m4v", "webm", "png", "jpg", "jpeg", "webp"}
+          ext = url_ext if url_ext in allowed_exts else ("mp4" if "mp4" in raw_kind or "video" in raw_kind else ("png" if "img" in raw_kind or "image" in raw_kind else "gif"))
+          kind = "video" if ext in ("mp4", "mov", "m4v", "webm") else ("image" if ext in ("png", "jpg", "jpeg", "webp") else "gif")
 
           slug_base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:36] or f"wallpaper-{issue_num}"
           slug = f"{slug_base}-{issue_num}"
-          gifs_dir = pathlib.Path("community/gifs")
-          gifs_dir.mkdir(parents=True, exist_ok=True)
-          out_path = gifs_dir / f"{slug}.gif"
+          folder = "community/gifs" if ext == "gif" else "community/media"
+          media_dir = pathlib.Path(folder)
+          media_dir.mkdir(parents=True, exist_ok=True)
+          out_path = media_dir / f"{slug}.{ext}"
 
-          req = urllib.request.Request(gif_url, headers={"User-Agent": "KinetiDesk-Sync"})
+          req = urllib.request.Request(media_url, headers={"User-Agent": "KinetiDesk-Sync"})
           with urllib.request.urlopen(req, timeout=30) as resp:
               data = resp.read()
-          if len(data) > 15 * 1024 * 1024:
-              raise SystemExit("GIF exceeds 15 MB community limit.")
+          if len(data) > 25 * 1024 * 1024:
+              raise SystemExit("File exceeds 25 MB community limit.")
           out_path.write_bytes(data)
 
           catalog_path = pathlib.Path("community/catalog.json")
@@ -79,10 +87,11 @@ jobs:
               "title": title,
               "author": author,
               "description": desc or None,
-              "kind": "gif",
-              "url": f"https://raw.githubusercontent.com/{repo}/main/community/gifs/{slug}.gif",
+              "kind": kind,
+              "url": f"https://raw.githubusercontent.com/{repo}/main/{folder}/{slug}.{ext}",
               "tags": tags,
               "ageRating": age_rating,
+              "dominantColors": dominant_colors,
               "dateAdded": now
           }
           catalog["updatedAt"] = now

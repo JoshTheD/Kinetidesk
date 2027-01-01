@@ -5,6 +5,8 @@ import AppKit
 enum WallpaperKind: String, Codable, CaseIterable, Identifiable {
     case gif
     case web
+    case video
+    case image
 
     var id: String { rawValue }
 
@@ -12,6 +14,8 @@ enum WallpaperKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .gif: return "GIF"
         case .web: return "WEB"
+        case .video: return "MP4"
+        case .image: return "IMG"
         }
     }
 
@@ -19,6 +23,83 @@ enum WallpaperKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .gif: return "photo.stack.fill"
         case .web: return "globe"
+        case .video: return "film.fill"
+        case .image: return "photo.fill"
+        }
+    }
+
+    var isAnimated: Bool {
+        self == .gif || self == .video || self == .web
+    }
+
+    var isStill: Bool {
+        self == .image
+    }
+}
+
+enum MotionFilter: String, CaseIterable, Identifiable {
+    case all
+    case animated
+    case still
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .all: return "All"
+        case .animated: return "Animated"
+        case .still: return "Still"
+        }
+    }
+}
+
+enum FileFormatFilter: String, CaseIterable, Identifiable {
+    case any, gif, video, png, jpg, webp, web
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .any: return "Any Format"
+        case .gif: return "GIF"
+        case .video: return "MP4 / Video"
+        case .png: return "PNG"
+        case .jpg: return "JPG / JPEG"
+        case .webp: return "WebP"
+        case .web: return "HTML / Web"
+        }
+    }
+}
+
+enum ResolutionFilter: String, CaseIterable, Identifiable {
+    case any, hd1080, qhd1440, uhd4k, ultrawide, widescreen, portrait
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .any: return "Any Size"
+        case .hd1080: return "1080p+"
+        case .qhd1440: return "1440p+"
+        case .uhd4k: return "4K+"
+        case .ultrawide: return "Ultrawide (21:9+)"
+        case .widescreen: return "Widescreen (16:9/10)"
+        case .portrait: return "Portrait"
+        }
+    }
+
+    func matches(width: Int?, height: Int?) -> Bool {
+        guard self != .any else { return true }
+        guard let w = width, let h = height, w > 0, h > 0 else { return false }
+        let ratio = Double(w) / Double(h)
+        switch self {
+        case .any: return true
+        case .hd1080: return w >= 1920 && h >= 1080
+        case .qhd1440: return w >= 2560 && h >= 1440
+        case .uhd4k: return w >= 3840 && h >= 2160
+        case .ultrawide: return ratio >= 2.1
+        case .widescreen: return ratio >= 1.5 && ratio < 2.1
+        case .portrait: return h > w
         }
     }
 }
@@ -44,6 +125,8 @@ enum FitMode: String, Codable, CaseIterable, Identifiable {
 enum LibraryFilter: String, CaseIterable, Identifiable {
     case all
     case gifs
+    case videos
+    case images
     case web
     case favorites
     case presets
@@ -54,6 +137,8 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all: return "Installed"
         case .gifs: return "GIFs"
+        case .videos: return "Videos"
+        case .images: return "Images"
         case .web: return "Web Pages"
         case .favorites: return "Favorites"
         case .presets: return "Built-in"
@@ -64,6 +149,8 @@ enum LibraryFilter: String, CaseIterable, Identifiable {
         switch self {
         case .all: return "square.grid.2x2.fill"
         case .gifs: return "sparkles.rectangle.stack"
+        case .videos: return "film.fill"
+        case .images: return "photo.fill"
         case .web: return "globe.americas.fill"
         case .favorites: return "heart.fill"
         case .presets: return "wand.and.stars"
@@ -299,7 +386,19 @@ struct WallpaperItem: Identifiable, Codable, Equatable, Hashable {
     var height: Int?
     var frameCount: Int?
     var fileSizeBytes: Int64?
+    var dominantColors: [String]? = nil
     var adjustments: WallpaperAdjustments
+
+    var fileExtension: String {
+        let ext = (source as NSString).pathExtension.lowercased()
+        if !ext.isEmpty { return ext }
+        switch kind {
+        case .gif: return "gif"
+        case .video: return "mp4"
+        case .image: return "png"
+        case .web: return "html"
+        }
+    }
 
     var subtitleText: String {
         switch kind {
@@ -311,6 +410,18 @@ struct WallpaperItem: Identifiable, Codable, Equatable, Hashable {
                 return "\(w)×\(h)"
             }
             return isBundledPreset ? "Built-in GIF" : "Local GIF"
+        case .video:
+            let extLabel = fileExtension.uppercased()
+            if let w = width, let h = height {
+                return "\(w)×\(h) • \(extLabel) Loop"
+            }
+            return "Video Loop (\(extLabel))"
+        case .image:
+            let extLabel = fileExtension.uppercased()
+            if let w = width, let h = height {
+                return "\(w)×\(h) • Still \(extLabel)"
+            }
+            return "Still Image (\(extLabel))"
         case .web:
             if isBundledPreset {
                 return "Live Shader Preset"
@@ -353,6 +464,7 @@ struct AppSettings: Codable, Equatable {
     var largerControls: Bool = false
     var showFocusRings: Bool = true
     var showMatureContent: Bool = false
+    var showAdvancedSearch: Bool = false
     var activeWallpaperByDisplay: [String: UUID] = [:]
 
     var activePalette: AppThemePalette {
@@ -408,6 +520,7 @@ struct AppSettings: Codable, Equatable {
         largerControls = try c.decodeIfPresent(Bool.self, forKey: .largerControls) ?? false
         showFocusRings = try c.decodeIfPresent(Bool.self, forKey: .showFocusRings) ?? true
         showMatureContent = try c.decodeIfPresent(Bool.self, forKey: .showMatureContent) ?? false
+        showAdvancedSearch = try c.decodeIfPresent(Bool.self, forKey: .showAdvancedSearch) ?? false
         activeWallpaperByDisplay = try c.decodeIfPresent([String: UUID].self, forKey: .activeWallpaperByDisplay) ?? [:]
         lastSelectedDisplayKey = try c.decodeIfPresent(String.self, forKey: .lastSelectedDisplayKey) ?? "ALL"
     }

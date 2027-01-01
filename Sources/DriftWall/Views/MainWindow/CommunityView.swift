@@ -11,6 +11,18 @@ struct CommunityView: View {
     @State private var searchText: String = ""
     @State private var selectedTag: String = "All"
     @State private var ageFilter: AgeRatingFilter = .safe
+    @State private var motionFilter: MotionFilter = .all
+    @State private var selectedColorHex: String? = nil
+    @State private var colorTolerance: Double = 145.0
+    @State private var formatFilter: FileFormatFilter = .any
+    @State private var resolutionFilter: ResolutionFilter = .any
+    @State private var authorFilter: String = ""
+
+    private let colorSwatches: [(name: String, hex: String)] = [
+        ("Cyan", "#00D4FF"), ("Blue", "#3B82F6"), ("Purple", "#9333EA"),
+        ("Pink", "#FF5E99"), ("Orange", "#FE8019"), ("Green", "#22C55E"),
+        ("Dark", "#111620"), ("Light", "#EFF1F5")
+    ]
 
     private let columns = [
         GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 14)
@@ -41,14 +53,46 @@ struct CommunityView: View {
     }
 
     private var filteredItems: [CommunityWallpaper] {
-        visibleBaseItems.filter { item in
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let queryColor = ColorPaletteExtractor.resolveQueryHex(q)
+        let activeColor = selectedColorHex ?? queryColor
+        let authorQ = authorFilter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        return visibleBaseItems.filter { item in
             let matchesTag = (selectedTag == "All") || item.tags.contains(selectedTag)
-            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let matchesQuery = q.isEmpty
-                || item.title.lowercased().contains(q)
-                || item.author.lowercased().contains(q)
-                || item.tags.contains(where: { $0.lowercased().contains(q) })
-            return matchesTag && matchesQuery
+            let matchesMotion: Bool = {
+                switch motionFilter {
+                case .all: return true
+                case .animated: return item.kind.isAnimated
+                case .still: return item.kind.isStill
+                }
+            }()
+            let matchesFormat: Bool = {
+                guard store.settings.showAdvancedSearch else { return true }
+                switch formatFilter {
+                case .any: return true
+                case .gif: return item.kind == .gif
+                case .video: return item.kind == .video
+                case .png: return item.fileExtension == "png"
+                case .jpg: return item.fileExtension == "jpg" || item.fileExtension == "jpeg"
+                case .webp: return item.fileExtension == "webp"
+                case .web: return item.kind == .web
+                }
+            }()
+            let matchesRes = !store.settings.showAdvancedSearch || resolutionFilter.matches(width: item.width, height: item.height)
+            let matchesAuthor = !store.settings.showAdvancedSearch || authorQ.isEmpty || item.author.lowercased().contains(authorQ)
+            let matchesColor: Bool = {
+                guard let target = activeColor else { return true }
+                return ColorPaletteExtractor.matches(targetHex: target, palette: item.dominantColors, tolerance: colorTolerance)
+            }()
+            let matchesText: Bool = {
+                if q.isEmpty { return true }
+                if queryColor != nil && matchesColor { return true }
+                return item.title.lowercased().contains(q)
+                    || item.author.lowercased().contains(q)
+                    || item.tags.contains(where: { $0.lowercased().contains(q) })
+            }()
+            return matchesTag && matchesMotion && matchesFormat && matchesRes && matchesAuthor && matchesColor && matchesText
         }
     }
 
@@ -155,11 +199,122 @@ struct CommunityView: View {
                         }
 
                         if hiddenMatureCount > 0 {
-                            Text("\(hiddenMatureCount) 18+ hidden (enable in Settings → Safety)")
+                            Text("\(hiddenMatureCount) 18+ hidden (Settings → Safety)")
                                 .font(.system(size: 10.5))
                                 .foregroundColor(DWTheme.textMuted)
                         }
+
+                        Divider().frame(height: 16)
+
+                        ForEach(MotionFilter.allCases) { mf in
+                            let isSel = motionFilter == mf
+                            Button {
+                                motionFilter = mf
+                            } label: {
+                                Text(mf.label)
+                                    .font(.system(size: 11, weight: isSel ? .semibold : .medium))
+                                    .foregroundColor(isSel ? DWTheme.accentInk : DWTheme.textSecondary)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4.5)
+                                    .background(Capsule().fill(isSel ? DWTheme.accent : (DWTheme.current.isLight ? Color.black : Color.white).opacity(0.06)))
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
                         Spacer()
+                    }
+
+                    // Color Search Swatches ("close to" color matching)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            Label("Color:", systemImage: "paintpalette")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(DWTheme.textSecondary)
+
+                            Button {
+                                selectedColorHex = nil
+                            } label: {
+                                Text("Any")
+                                    .font(.system(size: 10.5, weight: selectedColorHex == nil ? .semibold : .medium))
+                                    .foregroundColor(selectedColorHex == nil ? DWTheme.accentInk : DWTheme.textSecondary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3.5)
+                                    .background(Capsule().fill(selectedColorHex == nil ? DWTheme.accent : (DWTheme.current.isLight ? Color.black : Color.white).opacity(0.06)))
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+
+                            ForEach(colorSwatches, id: \.hex) { sw in
+                                let active = selectedColorHex == sw.hex
+                                Button {
+                                    selectedColorHex = active ? nil : sw.hex
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Circle()
+                                            .fill(Color(hex: sw.hex))
+                                            .frame(width: 10, height: 10)
+                                            .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.6))
+                                        Text(sw.name)
+                                            .font(.system(size: 10.5, weight: active ? .semibold : .medium))
+                                            .foregroundColor(active ? DWTheme.textPrimary : DWTheme.textSecondary)
+                                    }
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3.5)
+                                    .background(Capsule().fill(active ? DWTheme.accent.opacity(0.22) : (DWTheme.current.isLight ? Color.black : Color.white).opacity(0.05)))
+                                    .overlay(Capsule().stroke(active ? DWTheme.accent : Color.clear, lineWidth: 1))
+                                    .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    // Advanced Search Bar (enabled in Settings → Appearance)
+                    if store.settings.showAdvancedSearch {
+                        HStack(spacing: 12) {
+                            Picker("Format", selection: $formatFilter) {
+                                ForEach(FileFormatFilter.allCases) { f in Text(f.label).tag(f) }
+                            }
+                            .frame(width: 165)
+
+                            Picker("Size", selection: $resolutionFilter) {
+                                ForEach(ResolutionFilter.allCases) { r in Text(r.label).tag(r) }
+                            }
+                            .frame(width: 185)
+
+                            HStack(spacing: 5) {
+                                Text("Color Match")
+                                    .font(.system(size: 10.5))
+                                    .foregroundColor(DWTheme.textSecondary)
+                                Slider(value: $colorTolerance, in: 35...220)
+                                    .frame(width: 90)
+                                    .tint(DWTheme.accent)
+                            }
+
+                            TextField("Author…", text: $authorFilter)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 11.5))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .frame(width: 120)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(DWTheme.bgPanel))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(DWTheme.border, lineWidth: 0.8))
+
+                            Spacer()
+                            Button("Reset Filters") {
+                                formatFilter = .any
+                                resolutionFilter = .any
+                                authorFilter = ""
+                                selectedColorHex = nil
+                                colorTolerance = 145
+                                motionFilter = .all
+                                selectedTag = "All"
+                            }
+                            .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                        }
+                        .padding(10)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(DWTheme.bgCard))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(DWTheme.accent.opacity(0.3), lineWidth: 0.8))
                     }
 
                     // Tag Filter Pills
@@ -293,6 +448,24 @@ struct CommunityView: View {
                         .font(.system(size: 10.5))
                         .foregroundColor(DWTheme.textSecondary)
                         .lineLimit(2)
+                }
+                if !item.dominantColors.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(item.dominantColors.prefix(5), id: \.self) { hex in
+                            Button {
+                                selectedColorHex = (selectedColorHex == hex) ? nil : hex
+                            } label: {
+                                Circle()
+                                    .fill(Color(hex: hex))
+                                    .frame(width: 12, height: 12)
+                                    .overlay(Circle().stroke(selectedColorHex == hex ? DWTheme.accent : Color.black.opacity(0.25), lineWidth: selectedColorHex == hex ? 1.5 : 0.6))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Search colors close to \(hex)")
+                        }
+                        Spacer()
+                    }
                 }
                 HStack(spacing: 6) {
                     Button {

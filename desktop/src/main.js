@@ -126,6 +126,7 @@ function defaultSettings() {
     keepRunningInTray: true,
     showMenuBarIcon: true,
     showMatureContent: false,
+    showAdvancedSearch: false,
     autoCheckUpdates: true,
     communityCatalogURL: DEFAULT_COMMUNITY_URL,
     authorName: '',
@@ -744,7 +745,7 @@ ipcMain.handle('dw:rotate-next', () => {
 ipcMain.handle('dw:import-files', async (_e, kind) => {
   const filters = kind === 'html'
     ? [{ name: 'HTML Pages', extensions: ['html', 'htm'] }]
-    : [{ name: 'Animated GIF', extensions: ['gif'] }];
+    : [{ name: 'Media Wallpapers', extensions: ['gif', 'mp4', 'mov', 'm4v', 'webm', 'png', 'jpg', 'jpeg', 'webp', 'bmp'] }];
   const res = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile', 'multiSelections'],
     filters
@@ -753,17 +754,21 @@ ipcMain.handle('dw:import-files', async (_e, kind) => {
   const added = [];
   for (const srcPath of res.filePaths) {
     const ext = path.extname(srcPath).toLowerCase() || (kind === 'html' ? '.html' : '.gif');
+    const cleanExt = ext.replace('.', '');
+    const inferredKind = kind === 'html' ? 'web'
+      : (['mp4', 'mov', 'm4v', 'webm'].includes(cleanExt) ? 'video'
+        : (['png', 'jpg', 'jpeg', 'webp', 'bmp'].includes(cleanExt) ? 'image' : 'gif'));
     const destName = `${crypto.randomUUID()}${ext}`;
     fs.copyFileSync(srcPath, path.join(mediaDir(), destName));
     const item = {
       id: crypto.randomUUID(),
       title: path.basename(srcPath, path.extname(srcPath)),
-      kind: kind === 'html' ? 'web' : 'gif',
+      kind: inferredKind,
       source: destName,
       isBundledPreset: false,
       isLocalFile: true,
       isFavorite: false,
-      tags: ['imported', kind],
+      tags: ['imported', inferredKind, cleanExt],
       dateAdded: new Date().toISOString(),
       adjustments: defaultAdjustments(false)
     };

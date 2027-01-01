@@ -22,6 +22,8 @@ struct SidebarView: View {
         switch f {
         case .all: return store.items.count
         case .gifs: return store.items.filter { $0.kind == .gif }.count
+        case .videos: return store.items.filter { $0.kind == .video }.count
+        case .images: return store.items.filter { $0.kind == .image }.count
         case .web: return store.items.filter { $0.kind == .web }.count
         case .favorites: return store.items.filter { $0.isFavorite }.count
         case .presets: return store.items.filter { $0.isBundledPreset }.count

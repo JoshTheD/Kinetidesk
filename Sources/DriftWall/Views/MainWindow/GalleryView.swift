@@ -73,7 +73,7 @@ struct GalleryView: View {
                     Button {
                         onImportGIF()
                     } label: {
-                        Label("Import Local GIF…", systemImage: "photo.on.rectangle")
+                        Label("Import Media (GIF, MP4, PNG, JPG, WebP)…", systemImage: "photo.on.rectangle")
                     }
                     Button {
                         onAddGIFURL()

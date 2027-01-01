@@ -1,5 +1,7 @@
 import Foundation
 import AppKit
+import AVFoundation
+import ImageIO
 
 extension Notification.Name {
     static let kinetiDeskOpenSettings = Notification.Name("com.kinetidesk.openSettings")
@@ -189,6 +191,7 @@ final class WallpaperStore: ObservableObject {
         try fileManager.copyItem(at: sourceURL, to: dest)
 
         let meta = GIFDecoder.shared.metadata(for: dest)
+        let colors = ColorPaletteExtractor.extract(from: dest)
         let baseName = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = (baseName?.isEmpty == false) ? baseName! : sourceURL.deletingPathExtension().lastPathComponent
 
@@ -206,11 +209,105 @@ final class WallpaperStore: ObservableObject {
             height: meta?.height,
             frameCount: meta?.frameCount,
             fileSizeBytes: meta?.fileSizeBytes,
+            dominantColors: colors.isEmpty ? nil : colors,
             adjustments: .default
         )
         items.insert(item, at: 0)
         saveLibrary()
         showToast("Imported GIF: \(item.title)")
+        return item
+    }
+
+    @discardableResult
+    func importLocalVideo(from sourceURL: URL, customTitle: String? = nil) throws -> WallpaperItem {
+        let accessed = sourceURL.startAccessingSecurityScopedResource()
+        defer { if accessed { sourceURL.stopAccessingSecurityScopedResource() } }
+
+        let ext = sourceURL.pathExtension.isEmpty ? "mp4" : sourceURL.pathExtension.lowercased()
+        let filename = "\(UUID().uuidString).\(ext)"
+        let dest = mediaDirectoryURL.appendingPathComponent(filename)
+        try fileManager.copyItem(at: sourceURL, to: dest)
+
+        let asset = AVURLAsset(url: dest)
+        var w: Int?
+        var h: Int?
+        if let track = asset.tracks(withMediaType: .video).first {
+            let sz = track.naturalSize.applying(track.preferredTransform)
+            w = Int(abs(sz.width))
+            h = Int(abs(sz.height))
+        }
+        let attrs = try? fileManager.attributesOfItem(atPath: dest.path)
+        let sizeBytes = (attrs?[.size] as? NSNumber)?.int64Value
+        let colors = ColorPaletteExtractor.extract(from: dest)
+        let baseName = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = (baseName?.isEmpty == false) ? baseName! : sourceURL.deletingPathExtension().lastPathComponent
+
+        let item = WallpaperItem(
+            id: UUID(),
+            title: title,
+            kind: .video,
+            source: filename,
+            isBundledPreset: false,
+            isLocalFile: true,
+            isFavorite: false,
+            tags: ["imported", "video", ext],
+            dateAdded: Date(),
+            width: w,
+            height: h,
+            frameCount: nil,
+            fileSizeBytes: sizeBytes,
+            dominantColors: colors.isEmpty ? nil : colors,
+            adjustments: .default
+        )
+        items.insert(item, at: 0)
+        saveLibrary()
+        showToast("Imported Video: \(item.title)")
+        return item
+    }
+
+    @discardableResult
+    func importLocalImage(from sourceURL: URL, customTitle: String? = nil) throws -> WallpaperItem {
+        let accessed = sourceURL.startAccessingSecurityScopedResource()
+        defer { if accessed { sourceURL.stopAccessingSecurityScopedResource() } }
+
+        let ext = sourceURL.pathExtension.isEmpty ? "png" : sourceURL.pathExtension.lowercased()
+        let filename = "\(UUID().uuidString).\(ext)"
+        let dest = mediaDirectoryURL.appendingPathComponent(filename)
+        try fileManager.copyItem(at: sourceURL, to: dest)
+
+        var w: Int?
+        var h: Int?
+        if let src = CGImageSourceCreateWithURL(dest as CFURL, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] {
+            w = props[kCGImagePropertyPixelWidth] as? Int
+            h = props[kCGImagePropertyPixelHeight] as? Int
+        }
+        let attrs = try? fileManager.attributesOfItem(atPath: dest.path)
+        let sizeBytes = (attrs?[.size] as? NSNumber)?.int64Value
+        let colors = ColorPaletteExtractor.extract(from: dest)
+        let baseName = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = (baseName?.isEmpty == false) ? baseName! : sourceURL.deletingPathExtension().lastPathComponent
+
+        let item = WallpaperItem(
+            id: UUID(),
+            title: title,
+            kind: .image,
+            source: filename,
+            isBundledPreset: false,
+            isLocalFile: true,
+            isFavorite: false,
+            tags: ["imported", "image", ext],
+            dateAdded: Date(),
+            width: w,
+            height: h,
+            frameCount: 1,
+            fileSizeBytes: sizeBytes,
+            dominantColors: colors.isEmpty ? nil : colors,
+            adjustments: .default
+        )
+        items.insert(item, at: 0)
+        saveLibrary()
+        showToast("Imported Image: \(item.title)")
         return item
     }
 

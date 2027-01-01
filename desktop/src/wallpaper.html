@@ -13,7 +13,7 @@
     position: fixed; inset: 0; overflow: hidden; background: #090B11;
     contain: strict;
   }
-  #gif-img {
+  #gif-img, #vid-el {
     width: 100%; height: 100%; display: none;
     object-fit: cover; transform-origin: center center;
     will-change: transform; transform: translateZ(0);
@@ -37,6 +37,7 @@
 <body>
 <div id="stage">
   <img id="gif-img" decoding="async" alt="">
+  <video id="vid-el" autoplay loop muted playsinline></video>
   <webview id="web-view"></webview>
 </div>
 <div id="tint-layer"></div>
@@ -44,6 +45,7 @@
 <script>
 const stage = document.getElementById('stage');
 const gifImg = document.getElementById('gif-img');
+const vidEl = document.getElementById('vid-el');
 const webView = document.getElementById('web-view');
 const tintLayer = document.getElementById('tint-layer');
 const vignetteLayer = document.getElementById('vignette-layer');
@@ -196,13 +198,38 @@ window.driftwall.onWallpaperPayload((p) => {
   const adj = p.adjustments || {};
   applyOverlays(adj);
 
-  if (p.kind === 'gif') {
+  if (p.kind === 'video') {
     webView.style.display = 'none';
+    gifImg.style.display = 'none';
+    vidEl.style.display = 'block';
+    if (lastURL !== p.url || lastKind !== 'video') {
+      vidEl.src = p.url;
+      lastURL = p.url;
+      lastKind = 'video';
+      lastThemeKey = '';
+      lastCustomJS = '';
+    }
+    const fitMap = { fill: 'cover', fit: 'contain', stretch: 'fill', center: 'none' };
+    vidEl.style.objectFit = fitMap[adj.fitMode] || 'cover';
+    const sx = (adj.zoom || 1) * (adj.flipHorizontal ? -1 : 1);
+    const sy = (adj.zoom || 1) * (adj.flipVertical ? -1 : 1);
+    const ox = (adj.offsetX || 0) * 45;
+    const oy = (adj.offsetY || 0) * 45;
+    vidEl.style.transform = `translate3d(${ox}%, ${oy}%, 0) scale(${sx}, ${sy})`;
+    vidEl.muted = Boolean(p.isMuted);
+    vidEl.playbackRate = Math.max(0.1, Math.min(4, adj.playbackSpeed || 1));
+    if (p.isPaused) vidEl.pause(); else vidEl.play().catch(() => {});
+    applyFilters(vidEl, adj);
+    if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; lastRefreshSec = 0; }
+  } else if (p.kind === 'gif' || p.kind === 'image') {
+    webView.style.display = 'none';
+    vidEl.style.display = 'none';
+    vidEl.pause();
     gifImg.style.display = 'block';
-    if (lastURL !== p.url || lastKind !== 'gif') {
+    if (lastURL !== p.url || lastKind !== p.kind) {
       gifImg.src = p.url;
       lastURL = p.url;
-      lastKind = 'gif';
+      lastKind = p.kind;
       lastThemeKey = '';
       lastCustomJS = '';
     }
@@ -214,7 +241,7 @@ window.driftwall.onWallpaperPayload((p) => {
     const oy = (adj.offsetY || 0) * 45;
     gifImg.style.transform = `translate3d(${ox}%, ${oy}%, 0) scale(${sx}, ${sy})`;
     applyFilters(gifImg, adj);
-    if (p.themePalette && p.themePalette.key !== 'obsidian') {
+    if (p.kind === 'gif' && p.themePalette && p.themePalette.key !== 'obsidian') {
       tintLayer.style.display = 'block';
       tintLayer.style.background = `linear-gradient(135deg, ${p.themePalette.accent}, ${p.themePalette.accent2})`;
       tintLayer.style.opacity = p.themePalette.isLight ? '0.42' : '0.52';
@@ -223,6 +250,8 @@ window.driftwall.onWallpaperPayload((p) => {
     if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; lastRefreshSec = 0; }
   } else {
     gifImg.style.display = 'none';
+    vidEl.style.display = 'none';
+    vidEl.pause();
     webView.style.display = 'block';
     const urlChanged = (lastURL !== p.url || lastKind !== 'web');
     if (urlChanged) {

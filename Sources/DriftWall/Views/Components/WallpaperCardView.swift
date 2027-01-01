@@ -35,6 +35,12 @@ struct CachedThumbnailView: View {
                             maxFPS: 15
                         )
                     }
+                case .video, .image:
+                    StillImageNSViewRepresentable(
+                        url: url,
+                        adjustments: item.adjustments,
+                        isThumbnail: true
+                    )
                 case .web:
                     let _ = snapshotCache.version
                     if let raw = snapshotCache.bundledThumbnail(for: item, sourceURL: url)
@@ -130,10 +136,10 @@ struct WallpaperCardView: View {
                     ZStack(alignment: .topLeading) {
                         // Zero persistent WKWebViews in the gallery grid!
                         // Web cards show cached static PNG snapshots; GIF cards animate only on hover at 15 FPS.
-                        if item.kind == .gif, isHovered, let url = sourceURL {
+                        if (item.kind == .gif || item.kind == .video), isHovered, let url = sourceURL {
                             WallpaperSurfaceView(
                                 itemID: item.id,
-                                kind: .gif,
+                                kind: item.kind,
                                 sourceURL: url,
                                 adjustments: item.adjustments,
                                 isPaused: false,
@@ -159,7 +165,7 @@ struct WallpaperCardView: View {
                         HStack(spacing: 6) {
                             DWBadge(
                                 text: item.kind.label,
-                                color: item.kind == .gif ? Color(hex: "#00D4FF") : Color(hex: "#9B7CFF")
+                                color: item.kind == .gif ? Color(hex: "#00D4FF") : (item.kind == .video ? Color(hex: "#FF9F38") : (item.kind == .image ? Color(hex: "#28E09B") : Color(hex: "#9B7CFF")))
                             )
                             if item.isBundledPreset {
                                 DWBadge(text: "PRESET", color: DWTheme.success)

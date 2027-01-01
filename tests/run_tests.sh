@@ -25,6 +25,7 @@ echo "▸ Compiling KinetiDesk test runner..."
     -target arm64-apple-macosx14.0 \
     -sdk "$XCODE_SDK" \
     -framework AppKit \
+    -framework AVFoundation \
     -framework SwiftUI \
     -framework WebKit \
     -framework ImageIO \

@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.7' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.4.0' };
 const staticGIFThumbCache = new Map();
 let renderRAF = null;
 let searchDebounce = null;
@@ -121,7 +121,7 @@ function renderAll() {
 
   // Theme & Status
   applyActiveTheme();
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.7'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.4.0'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   renderSidebarWidgets();
@@ -136,6 +136,8 @@ function renderAll() {
   $('nav-count-comm').textContent = communityItems.length;
   $('flt-all').textContent = state.items.length;
   $('flt-gif').textContent = state.items.filter(i => i.kind === 'gif').length;
+  if ($('flt-video')) $('flt-video').textContent = state.items.filter(i => i.kind === 'video').length;
+  if ($('flt-image')) $('flt-image').textContent = state.items.filter(i => i.kind === 'image').length;
   $('flt-web').textContent = state.items.filter(i => i.kind === 'web').length;
   $('flt-fav').textContent = state.items.filter(i => i.isFavorite).length;
   $('flt-preset').textContent = state.items.filter(i => i.isBundledPreset).length;
@@ -184,7 +186,7 @@ function renderDisplays() {
 
 function presetThumbURL(item) {
   if (!item || !item.resolvedURL) return null;
-  if (item.kind === 'gif') return item.resolvedURL;
+  if (item.kind === 'gif' || item.kind === 'image') return item.resolvedURL;
   if (item.isBundledPreset && item.resolvedURL.endsWith('.html')) {
     return item.resolvedURL.replace(/\.html$/, '.png');
   }
@@ -219,6 +221,8 @@ function filteredItems() {
   const sort = $('sort-select').value;
   let arr = state.items.filter(i => {
     if (filter === 'gif' && i.kind !== 'gif') return false;
+    if (filter === 'video' && i.kind !== 'video') return false;
+    if (filter === 'image' && i.kind !== 'image') return false;
     if (filter === 'web' && i.kind !== 'web') return false;
     if (filter === 'fav' && !i.isFavorite) return false;
     if (filter === 'preset' && !i.isBundledPreset) return false;
@@ -253,15 +257,19 @@ function renderGallery(active) {
     };
     const thumbURL = presetThumbURL(item);
     const isGIF = item.kind === 'gif' && Boolean(thumbURL);
+    const isVideo = item.kind === 'video' && Boolean(item.resolvedURL);
     const initialSrc = isGIF ? (staticGIFThumbCache.get(thumbURL) || thumbURL) : thumbURL;
-    const thumb = thumbURL
-      ? `<img src="${escapeHTML(initialSrc)}" decoding="async" ${isGIF ? `data-orig="${escapeHTML(thumbURL)}"` : ''} alt="">`
-      : `<div class="web-ph" style="text-align:center;color:var(--muted);font-size:11px;padding:12px">🌐<br>${escapeHTML(item.isBundledPreset ? 'Live Shader Preset' : item.title)}</div>`;
+    const thumb = isVideo
+      ? `<video src="${escapeHTML(item.resolvedURL)}" muted loop playsinline preload="metadata"></video>`
+      : (thumbURL
+        ? `<img src="${escapeHTML(initialSrc)}" decoding="async" ${isGIF ? `data-orig="${escapeHTML(thumbURL)}"` : ''} alt="">`
+        : `<div class="web-ph" style="text-align:center;color:var(--muted);font-size:11px;padding:12px">🌐<br>${escapeHTML(item.isBundledPreset ? 'Live Shader Preset' : item.title)}</div>`);
+    const badgeLabel = item.kind === 'video' ? 'MP4' : (item.kind === 'image' ? 'IMG' : item.kind.toUpperCase());
     card.innerHTML = `
       <div class="card-thumb">
         ${thumb}
         <div class="card-badges">
-          <span class="badge ${item.kind}">${item.kind.toUpperCase()}</span>
+          <span class="badge ${item.kind}">${badgeLabel}</span>
           ${item.isBundledPreset ? '<span class="badge">PRESET</span>' : ''}
           ${isAct ? '<span class="badge live">ACTIVE</span>' : ''}
         </div>
@@ -292,6 +300,10 @@ function renderGallery(active) {
         const s = staticGIFThumbCache.get(thumbURL);
         if (s) imgEl.src = s;
       };
+    } else if (isVideo) {
+      const vidEl = card.querySelector('video');
+      card.onmouseenter = () => { if (vidEl) vidEl.play().catch(() => {}); };
+      card.onmouseleave = () => { if (vidEl) { vidEl.pause(); vidEl.currentTime = 0; } };
     }
     card.onclick = () => { selectedId = item.id; scheduleRender(); };
     card.ondblclick = () => {
@@ -317,9 +329,13 @@ function renderInspector(active) {
   const wantKey = `${item.id}:${item.resolvedURL}`;
   if (pv.dataset.key !== wantKey) {
     pv.dataset.key = wantKey;
-    pv.innerHTML = item.kind === 'gif' && item.resolvedURL
-      ? `<img src="${item.resolvedURL}" alt="">`
-      : (item.resolvedURL ? `<iframe src="${item.resolvedURL}" sandbox="allow-scripts allow-same-origin"></iframe>` : '');
+    if (item.kind === 'video' && item.resolvedURL) {
+      pv.innerHTML = `<video src="${escapeHTML(item.resolvedURL)}" autoplay loop muted playsinline></video>`;
+    } else if ((item.kind === 'gif' || item.kind === 'image') && item.resolvedURL) {
+      pv.innerHTML = `<img src="${escapeHTML(item.resolvedURL)}" decoding="async" alt="">`;
+    } else {
+      pv.innerHTML = item.resolvedURL ? `<iframe src="${escapeHTML(item.resolvedURL)}" sandbox="allow-scripts allow-same-origin"></iframe>` : '';
+    }
   }
 
   $('insp-title').value = item.title;
@@ -335,7 +351,10 @@ function renderInspector(active) {
   // Adjust tab
   const ta = $('tab-adjust');
   ta.innerHTML = '';
-  if (item.kind === 'gif') {
+  if (item.kind !== 'web') {
+    if (item.kind === 'video') {
+      ta.appendChild(makeSlider('Playback Speed', adj.playbackSpeed ?? 1, 0.25, 3, 0.05, v => `${v.toFixed(2)}×`, v => saveAdj({ playbackSpeed: v })));
+    }
     ta.appendChild(makeSelect('Fit Mode', adj.fitMode || 'fill', [['fill', 'Fill'], ['fit', 'Fit'], ['stretch', 'Stretch'], ['center', 'Center']], v => saveAdj({ fitMode: v })));
     ta.appendChild(makeSlider('Zoom', adj.zoom ?? 1, 0.5, 2.5, 0.05, v => `${Math.round(v * 100)}%`, v => saveAdj({ zoom: v })));
     ta.appendChild(makeSlider('Offset X', adj.offsetX ?? 0, -1, 1, 0.02, v => `${Math.round(v * 100)}%`, v => saveAdj({ offsetX: v })));
@@ -393,10 +412,17 @@ function renderInspector(active) {
     cssF.appendChild(cssBox);
     ts.appendChild(cssF);
   } else {
+    const kindLabel = item.kind === 'video' ? 'Local Video' : (item.kind === 'image' ? 'Local Image' : 'Local GIF');
     const info = document.createElement('div');
     info.className = 'muted small';
-    info.textContent = item.isBundledPreset ? `Built-in preset: ${item.source}` : `Local GIF: ${item.source}`;
+    info.textContent = item.isBundledPreset ? `Built-in preset: ${item.source}` : `${kindLabel}: ${item.source}`;
     ts.appendChild(info);
+    if (Array.isArray(item.dominantColors) && item.dominantColors.length) {
+      const palRow = document.createElement('div');
+      palRow.style.cssText = 'display:flex;gap:5px;align-items:center';
+      palRow.innerHTML = '<span class="muted small">Palette:</span>' + item.dominantColors.slice(0, 5).map(h => `<span title="${escapeHTML(h)}" style="width:12px;height:12px;border-radius:50%;background:${escapeHTML(h)};border:1px solid rgba(255,255,255,0.28);display:inline-block"></span>`).join('');
+      ts.appendChild(palRow);
+    }
     if (item.isLocalFile) {
       const rv = document.createElement('button');
       rv.className = 'btn secondary';
@@ -525,10 +551,82 @@ async function scanUploadSafety(file, title, desc, tags) {
   return { isFlagged: reasons.length > 0, reasons };
 }
 
+const NAMED_COLORS = {
+  red: '#E63946', rose: '#F472B6', pink: '#FF5E99', orange: '#FE8019', warm: '#F59E0B',
+  yellow: '#FACC15', gold: '#FABD2F', green: '#22C55E', teal: '#14B8A6', cyan: '#00D4FF',
+  cool: '#38BDF8', blue: '#3B82F6', purple: '#9333EA', violet: '#7C3AED', lavender: '#CBA6F7',
+  black: '#0B0E14', dark: '#111620', gray: '#6B7280', grey: '#6B7280', white: '#F5F7FA', light: '#EFF1F5'
+};
+const COLOR_SWATCHES = [['Cyan','#00D4FF'],['Blue','#3B82F6'],['Purple','#9333EA'],['Pink','#FF5E99'],['Orange','#FE8019'],['Green','#22C55E'],['Dark','#111620'],['Light','#EFF1F5']];
+let commColorHex = null;
+let commColorTolerance = 145;
+let commMotion = 'all';
+let commFormat = 'any';
+let commRes = 'any';
+
+function hexToRGB(hex) {
+  const c = String(hex || '').replace(/[^0-9a-f]/gi, '');
+  if (c.length !== 6 && c.length !== 3) return null;
+  const f = c.length === 3 ? c.split('').map(x => x + x).join('') : c;
+  const n = parseInt(f, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function colorDist(a, b) {
+  const rm = (a[0] + b[0]) * 0.5, dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
+  return Math.sqrt((2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db);
+}
+function resolveColorQuery(q) {
+  if (!q) return null;
+  if (NAMED_COLORS[q]) return NAMED_COLORS[q];
+  if (/^#?[0-9a-f]{3}([0-9a-f]{3})?$/i.test(q)) return q.startsWith('#') ? q : '#' + q;
+  return null;
+}
+function matchesColorPalette(targetHex, palette, tol) {
+  const t = hexToRGB(targetHex);
+  if (!t || !Array.isArray(palette) || !palette.length) return false;
+  return palette.some(h => { const rgb = hexToRGB(h); return rgb && colorDist(t, rgb) <= tol; });
+}
+async function extractColorsFromFile(file) {
+  if (!file) return [];
+  try {
+    const bmp = await createImageBitmap(file);
+    const w = 64, h = 48, cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(bmp, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const buckets = new Map();
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 32) continue;
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const k = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx ? (mx - mn) / mx : 0;
+      const wt = 1 + sat * 1.4;
+      const cur = buckets.get(k) || { r: 0, g: 0, b: 0, w: 0 };
+      cur.r += r * wt; cur.g += g * wt; cur.b += b * wt; cur.w += wt;
+      buckets.set(k, cur);
+    }
+    const sorted = Array.from(buckets.values()).sort((a, b) => b.w - a.w);
+    const out = [];
+    for (const bk of sorted) {
+      const rgb = [bk.r / bk.w, bk.g / bk.w, bk.b / bk.w];
+      if (!out.some(p => colorDist(rgb, p) < 42)) {
+        out.push(rgb);
+        if (out.length >= 5) break;
+      }
+    }
+    if (bmp.close) bmp.close();
+    return out.map(([r, g, b]) => '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase());
+  } catch { return []; }
+}
+
 function renderCommunity() {
   const tagsWrap = $('comm-tags');
+  const colorsWrap = $('comm-colors');
+  const advWrap = $('comm-advanced');
   const grid = $('comm-grid');
   const ratingSel = $('comm-rating');
+  const motionSel = $('comm-motion');
   if (!tagsWrap || !grid) return;
 
   const allowMature = Boolean(state.settings.showMatureContent);
@@ -538,6 +636,42 @@ function renderCommunity() {
       : [['safe', 'All Ages']];
     if (!allowMature) commRatingFilter = 'safe';
     ratingSel.innerHTML = opts.map(([v, l]) => `<option value="${v}" ${commRatingFilter === v ? 'selected' : ''}>${l}</option>`).join('');
+  }
+  if (motionSel) motionSel.value = commMotion;
+
+  if (colorsWrap) {
+    colorsWrap.innerHTML = `<button class="tag-pill${!commColorHex ? ' active' : ''}" data-c="">Any Color</button>` +
+      COLOR_SWATCHES.map(([n, h]) => `<button class="tag-pill${commColorHex === h ? ' active' : ''}" data-c="${h}" style="display:inline-flex;align-items:center;gap:5px"><span style="width:9px;height:9px;border-radius:50%;background:${h};border:1px solid var(--border-strong);display:inline-block"></span>${n}</button>`).join('');
+    colorsWrap.querySelectorAll('[data-c]').forEach(btn => {
+      btn.onclick = () => { commColorHex = btn.dataset.c || null; renderCommunity(); };
+    });
+  }
+
+  if (advWrap) {
+    const showAdv = Boolean(state.settings.showAdvancedSearch);
+    advWrap.classList.toggle('hidden', !showAdv);
+    if (showAdv) {
+      advWrap.innerHTML = `
+        <select id="adv-fmt" class="select" aria-label="Format">
+          <option value="any" ${commFormat === 'any' ? 'selected' : ''}>Any Format</option>
+          <option value="gif" ${commFormat === 'gif' ? 'selected' : ''}>GIF</option>
+          <option value="video" ${commFormat === 'video' ? 'selected' : ''}>MP4 / Video</option>
+          <option value="image" ${commFormat === 'image' ? 'selected' : ''}>PNG / JPG / WebP</option>
+        </select>
+        <select id="adv-res" class="select" aria-label="Resolution">
+          <option value="any" ${commRes === 'any' ? 'selected' : ''}>Any Size</option>
+          <option value="1080p" ${commRes === '1080p' ? 'selected' : ''}>1080p+</option>
+          <option value="1440p" ${commRes === '1440p' ? 'selected' : ''}>1440p+</option>
+          <option value="4k" ${commRes === '4k' ? 'selected' : ''}>4K+</option>
+          <option value="ultrawide" ${commRes === 'ultrawide' ? 'selected' : ''}>Ultrawide (21:9+)</option>
+          <option value="portrait" ${commRes === 'portrait' ? 'selected' : ''}>Portrait</option>
+        </select>
+        <label class="small muted" style="display:flex;align-items:center;gap:6px">Color Match <input id="adv-tol" type="range" min="35" max="220" value="${commColorTolerance}" style="width:90px"></label>
+      `;
+      $('adv-fmt').onchange = () => { commFormat = $('adv-fmt').value; renderCommunity(); };
+      $('adv-res').onchange = () => { commRes = $('adv-res').value; renderCommunity(); };
+      $('adv-tol').oninput = () => { commColorTolerance = Number($('adv-tol').value) || 145; renderCommunity(); };
+    }
   }
 
   const base = communityItems.filter(i => {
@@ -557,22 +691,45 @@ function renderCommunity() {
     tagsWrap.appendChild(b);
   }
   const q = ($('comm-search')?.value || '').trim().toLowerCase();
+  const qColor = resolveColorQuery(q);
+  const activeColor = commColorHex || qColor;
   const filtered = base.filter(i => {
     if (commTag !== 'All' && !(i.tags || []).includes(commTag)) return false;
-    if (q && !`${i.title} ${i.author} ${(i.tags || []).join(' ')}`.toLowerCase().includes(q)) return false;
+    if (commMotion === 'animated' && i.kind === 'image') return false;
+    if (commMotion === 'still' && i.kind !== 'image') return false;
+    if (state.settings.showAdvancedSearch) {
+      if (commFormat !== 'any' && i.kind !== commFormat) return false;
+      if (commRes !== 'any') {
+        const w = i.width || 0, h = i.height || 0;
+        if (commRes === '1080p' && (w < 1920 || h < 1080)) return false;
+        if (commRes === '1440p' && (w < 2560 || h < 1440)) return false;
+        if (commRes === '4k' && (w < 3840 || h < 2160)) return false;
+        if (commRes === 'ultrawide' && (!h || w / h < 2.1)) return false;
+        if (commRes === 'portrait' && h <= w) return false;
+      }
+    }
+    if (activeColor && !matchesColorPalette(activeColor, i.dominantColors || [], commColorTolerance)) return false;
+    if (q && !(qColor && matchesColorPalette(qColor, i.dominantColors || [], commColorTolerance))) {
+      if (!`${i.title} ${i.author} ${(i.tags || []).join(' ')}`.toLowerCase().includes(q)) return false;
+    }
     return true;
   });
   grid.innerHTML = '';
   for (const item of filtered) {
     const installed = state.items.some(l => (l.tags || []).includes(`community:${item.id}`));
     const mature = isCommunityMature(item);
+    const swatches = (item.dominantColors || []).slice(0, 5).map(h => `<button data-hex="${h}" title="Colors close to ${h}" style="width:11px;height:11px;border-radius:50%;border:1px solid rgba(255,255,255,0.28);background:${h};cursor:pointer;padding:0"></button>`).join('');
     const card = document.createElement('div');
     card.className = 'card' + (installed ? ' active' : '');
+    const commThumb = (item.kind === 'video' && !item.thumbnailURL)
+      ? `<video src="${escapeHTML(item.url)}" muted loop playsinline preload="metadata"></video>`
+      : `<img src="${escapeHTML(item.thumbnailURL || item.url)}" decoding="async" alt="">`;
+    const commBadge = item.kind === 'video' ? 'MP4' : (item.kind === 'image' ? 'IMG' : String(item.kind || 'gif').toUpperCase());
     card.innerHTML = `
       <div class="card-thumb">
-        <img src="${escapeHTML(item.thumbnailURL || item.url)}" alt="" loading="lazy">
+        ${commThumb}
         <div class="card-badges">
-          <span class="badge ${item.kind}">${item.kind.toUpperCase()}</span>
+          <span class="badge ${item.kind}">${commBadge}</span>
           ${mature ? '<span class="badge" style="background:var(--danger);color:#fff;border:0">18+</span>' : ''}
           ${installed ? '<span class="badge live">INSTALLED</span>' : ''}
         </div>
@@ -582,9 +739,13 @@ function renderCommunity() {
           <div class="card-title">${escapeHTML(item.title)}</div>
           <div class="card-sub" style="color:var(--accent)">by ${escapeHTML(item.author || 'Community')}</div>
         </div>
+        ${swatches ? `<div style="display:flex;gap:4px">${swatches}</div>` : ''}
         <button class="btn primary full install-btn">${installed ? 'Re-Apply' : 'Install & Apply'}</button>
       </div>
     `;
+    card.querySelectorAll('[data-hex]').forEach(btn => {
+      btn.onclick = (e) => { e.stopPropagation(); commColorHex = commColorHex === btn.dataset.hex ? null : btn.dataset.hex; renderCommunity(); };
+    });
     card.querySelector('.install-btn').onclick = async () => {
       const btn = card.querySelector('.install-btn');
       btn.textContent = 'Installing…';
@@ -995,19 +1156,26 @@ function bindUI() {
     commSearchDebounce = setTimeout(renderCommunity, 90);
   };
   if ($('comm-rating')) $('comm-rating').onchange = () => { commRatingFilter = $('comm-rating').value; renderCommunity(); };
+  if ($('comm-motion')) $('comm-motion').onchange = () => { commMotion = $('comm-motion').value; renderCommunity(); };
   $('btn-comm-sync').onclick = () => syncCommunity();
   $('btn-comm-share').onclick = () => showModal(`
-    <h3>Share GIF to Community</h3>
-    <p class="muted small">Every upload runs an automatic on-device safety check before submission.</p>
+    <h3>Share Wallpaper to Community</h3>
+    <p class="muted small">Supports GIF, MP4, MOV, WebM, PNG, JPG & WebP. Auto-extracts colors & scans safety.</p>
     <label class="field">Title<input id="sh-title" placeholder="Aurora Loop"></label>
-    <label class="field">Tags (comma separated)<input id="sh-tags" value="community, gif"></label>
+    <label class="field">Tags (comma separated)<input id="sh-tags" value="community"></label>
     <label class="field">Age Rating
       <select id="sh-rating">
         <option value="everyone">All Ages (SFW)</option>
         <option value="18+">18+ (Mature)</option>
       </select>
     </label>
-    <label class="field">Optional GIF/Image to Scan<input id="sh-file" type="file" accept="image/*,.gif"></label>
+    <label class="field">Choose Your Own File (or leave empty for URL)<input id="sh-file" type="file" accept="image/*,video/*,.gif,.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp"></label>
+    <label class="field">Or Direct Media URL<input id="sh-url" placeholder="https://example.com/wallpaper.mp4"></label>
+    <div id="sh-colors" class="row" style="justify-content:flex-start;gap:5px"></div>
+    <div class="muted small" style="padding:8px;border-radius:8px;background:var(--card);border:1px solid var(--border)">
+      <strong>GitHub Issue (Recommended):</strong> Opens a pre-filled request on GitHub where you drag & drop your file — no token needed. A maintainer approves it and it syncs to everyone.<br>
+      <strong>Direct Push (Maintainers only):</strong> Uploads straight into the repo using a GitHub token with write access (available in the macOS app).
+    </div>
     <div id="sh-warning" class="hidden" style="padding:10px;border-radius:10px;border:1px solid var(--warning);background:rgba(255,184,77,0.10);display:flex;flex-direction:column;gap:8px">
       <strong style="color:var(--warning)">Possible Mature / Explicit Content Detected</strong>
       <div id="sh-reasons" class="small"></div>
@@ -1019,17 +1187,29 @@ function bindUI() {
     <div class="row" id="sh-actions">
       <div class="spacer"></div>
       <button class="btn secondary" id="sh-cancel">Cancel</button>
-      <button class="btn primary" id="sh-go">Check & Submit</button>
+      <button class="btn primary" id="sh-go">Check & Submit Issue</button>
     </div>
   `, (close) => {
+    let extractedPalette = [];
+    $('sh-file').onchange = async () => {
+      const f = $('sh-file').files?.[0];
+      if (!f) return;
+      if (!$('sh-title').value.trim()) $('sh-title').value = f.name.replace(/\.[^.]+$/, '');
+      extractedPalette = await extractColorsFromFile(f);
+      $('sh-colors').innerHTML = extractedPalette.map(h => `<span title="${h}" style="width:14px;height:14px;border-radius:50%;background:${h};border:1px solid rgba(255,255,255,0.3);display:inline-block"></span>`).join('');
+    };
     const openIssue = (rating, adminReview, reasons = []) => {
       const title = $('sh-title').value.trim() || 'Community Wallpaper';
       const tags = $('sh-tags').value.split(',').map(t => t.trim()).filter(Boolean);
+      const file = $('sh-file').files?.[0] || null;
+      const directURL = $('sh-url').value.trim();
+      const mediaRef = file ? `<!-- Drag & drop ${file.name} here -->` : (directURL || '<!-- Drag & drop your file here -->');
       if (rating === '18+' && !tags.includes('18+')) tags.push('18+');
       const labels = ['community-wallpaper'];
       if (adminReview) labels.push('needs-admin-review');
       if (rating === '18+') labels.push('rating:18+');
-      const body = `### Wallpaper Title\n${title}\n\n### Age Rating\n${rating === '18+' ? '18+ (Mature)' : 'All Ages (SFW)'}\n\n### Review Status\n${adminReview ? 'Pending Admin Approval\n' + reasons.map(r => '- ' + r).join('\n') : 'Standard Submission'}\n\n### Tags\n${tags.join(', ')}\n\n### GIF File or Direct URL\n<!-- Drag & drop your GIF here -->`;
+      const colorLine = extractedPalette.length ? extractedPalette.join(', ') : 'Auto-detect';
+      const body = `### Wallpaper Title\n${title}\n\n### Age Rating\n${rating === '18+' ? '18+ (Mature)' : 'All Ages (SFW)'}\n\n### Dominant Colors\n${colorLine}\n\n### Review Status\n${adminReview ? 'Pending Admin Approval\n' + reasons.map(r => '- ' + r).join('\n') : 'Standard Submission'}\n\n### Tags\n${tags.join(', ')}\n\n### GIF File or Direct URL\n${mediaRef}`;
       const url = `https://github.com/JoshTheD/Kinetidesk/issues/new?labels=${encodeURIComponent(labels.join(','))}&title=${encodeURIComponent('[Community] ' + title)}&body=${encodeURIComponent(body)}`;
       window.driftwall.openExternal(url);
       close();
@@ -1117,6 +1297,7 @@ function bindUI() {
     const draft = {
       themeVal: s.selectedCustomThemeID ? `custom:${s.selectedCustomThemeID}` : (s.themeID || 'obsidian'),
       syncPresetsToTheme: s.syncPresetsToTheme !== false,
+      showAdvancedSearch: Boolean(s.showAdvancedSearch),
       performanceProfile: s.performanceProfile || 'balanced',
       keepRunningInTray: s.keepRunningInTray !== false,
       showMenuBarIcon: s.showMenuBarIcon !== false,
@@ -1149,6 +1330,7 @@ function bindUI() {
             </select>
           </label>
           <label class="field-row"><span>Sync Pre-Designed Wallpapers to Theme</span><input type="checkbox" id="s-sync-theme" ${draft.syncPresetsToTheme ? 'checked' : ''}></label>
+          <label class="field-row"><span>Enable Advanced Search Filters</span><input type="checkbox" id="s-adv-search" ${draft.showAdvancedSearch ? 'checked' : ''}></label>
           <div class="row">
             <input type="file" id="s-theme-file" accept=".json" hidden>
             <button class="btn secondary full" id="s-import-theme">Import Custom Palette JSON…</button>
@@ -1210,6 +1392,7 @@ function bindUI() {
       const bindChk = (id, key) => { const el = $(id); if (el) el.onchange = () => { draft[key] = el.checked; }; };
       const bindVal = (id, key, fn) => { const el = $(id); if (el) el.onchange = () => { draft[key] = fn ? fn(el.value) : el.value; }; };
       bindChk('s-sync-theme', 'syncPresetsToTheme');
+      bindChk('s-adv-search', 'showAdvancedSearch');
       bindChk('s-tray', 'keepRunningInTray');
       bindChk('s-show-tray', 'showMenuBarIcon');
       bindChk('s-mature', 'showMatureContent');
@@ -1336,6 +1519,7 @@ function bindUI() {
           themeID: isCustom ? (s.themeID || 'obsidian') : draft.themeVal,
           selectedCustomThemeID: isCustom ? draft.themeVal.slice(7) : null,
           syncPresetsToTheme: draft.syncPresetsToTheme,
+          showAdvancedSearch: draft.showAdvancedSearch,
           performanceProfile: draft.performanceProfile,
           keepRunningInTray: draft.keepRunningInTray,
           showMenuBarIcon: draft.showMenuBarIcon,

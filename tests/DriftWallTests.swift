@@ -671,6 +671,33 @@ private func runNewFeatureTests() {
     )
     check("CommunityService adds needs-admin-review label for admin approval submissions",
           adminURL != nil && adminURL!.absoluteString.contains("needs-admin-review"))
+
+    // ColorPaletteExtractor, ResolutionFilter, MP4/image kinds & advanced search toggle
+    let extracted = ColorPaletteExtractor.extract(from: presetsDir.appendingPathComponent("prism_wave.gif"))
+    check("ColorPaletteExtractor extracts dominant palette from prism_wave.gif",
+          !extracted.isEmpty && extracted.allSatisfy { $0.hasPrefix("#") && $0.count == 7 },
+          "got \(extracted)")
+
+    check("ColorPaletteExtractor matches close hex colors and named queries",
+          ColorPaletteExtractor.resolveQueryHex("cyan") == "#00D4FF" &&
+          ColorPaletteExtractor.matches(targetHex: "#00C8FF", palette: ["#00D4FF", "#111111"], tolerance: 145) &&
+          !ColorPaletteExtractor.matches(targetHex: "#FF0000", palette: ["#00D4FF", "#111111"], tolerance: 80))
+
+    check("ResolutionFilter matches 4K, Ultrawide, and Portrait dimensions",
+          ResolutionFilter.uhd4k.matches(width: 3840, height: 2160) &&
+          !ResolutionFilter.uhd4k.matches(width: 1920, height: 1080) &&
+          ResolutionFilter.ultrawide.matches(width: 3440, height: 1440) &&
+          ResolutionFilter.portrait.matches(width: 1080, height: 1920))
+
+    check("WallpaperKind supports video (animated) and image (still)",
+          WallpaperKind.video.isAnimated && !WallpaperKind.video.isStill &&
+          WallpaperKind.image.isStill && !WallpaperKind.image.isAnimated)
+
+    a11yStore.settings.showAdvancedSearch = true
+    a11yStore.saveSettings()
+    let advReloaded = WallpaperStore(baseDirectoryURL: a11yDir, seedPresets: false)
+    check("Advanced search toggle persists across reloads/updates",
+          advReloaded.settings.showAdvancedSearch == true)
 }
 
 @main

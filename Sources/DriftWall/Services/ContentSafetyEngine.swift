@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import ImageIO
+import AVFoundation
 
 enum AgeRating: String, Codable, CaseIterable, Identifiable {
     case everyone = "everyone"
@@ -111,30 +112,17 @@ enum ContentSafetyEngine {
         var flaggedFrames = 0
         var scannedCount = 0
 
-        if let url = fileURL,
-           let src = CGImageSourceCreateWithURL(url as CFURL, nil) {
-            let count = max(1, CGImageSourceGetCount(src))
-            let maxSamples = min(count, 8)
-            var sampleIndices: [Int] = []
-            if maxSamples == 1 {
-                sampleIndices = [0]
+        if let url = fileURL {
+            let ext = url.pathExtension.lowercased()
+            let sampleFrames: [CGImage]
+            if ["mp4", "mov", "m4v", "webm"].contains(ext) {
+                sampleFrames = sampleVideoFrames(from: url, maxSamples: 6)
             } else {
-                for i in 0..<maxSamples {
-                    let idx = Int(round(Double(i) * Double(count - 1) / Double(maxSamples - 1)))
-                    if sampleIndices.last != idx { sampleIndices.append(idx) }
-                }
+                sampleFrames = sampleImageFrames(from: url, maxSamples: 8)
             }
 
-            let opts: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceThumbnailMaxPixelSize: 128
-            ]
             var skinSum = 0.0
-            for idx in sampleIndices {
-                guard let cg = CGImageSourceCreateThumbnailAtIndex(src, idx, opts as CFDictionary)
-                    ?? CGImageSourceCreateImageAtIndex(src, idx, nil) else {
-                    continue
-                }
+            for cg in sampleFrames {
                 let metrics = measureSkinTone(in: cg)
                 scannedCount += 1
                 skinSum += metrics.overallRatio
@@ -165,6 +153,45 @@ enum ContentSafetyEngine {
             totalFramesScanned: scannedCount,
             reasons: reasons
         )
+    }
+
+    private static func sampleImageFrames(from url: URL, maxSamples: Int) -> [CGImage] {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return [] }
+        let count = max(1, CGImageSourceGetCount(src))
+        let samples = min(count, maxSamples)
+        var indices: [Int] = []
+        if samples == 1 {
+            indices = [0]
+        } else {
+            for i in 0..<samples {
+                let idx = Int(round(Double(i) * Double(count - 1) / Double(samples - 1)))
+                if indices.last != idx { indices.append(idx) }
+            }
+        }
+        let opts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 128
+        ]
+        return indices.compactMap { idx in
+            CGImageSourceCreateThumbnailAtIndex(src, idx, opts as CFDictionary)
+                ?? CGImageSourceCreateImageAtIndex(src, idx, nil)
+        }
+    }
+
+    private static func sampleVideoFrames(from url: URL, maxSamples: Int) -> [CGImage] {
+        let asset = AVURLAsset(url: url)
+        let durationSec = max(0.5, CMTimeGetSeconds(asset.duration))
+        let gen = AVAssetImageGenerator(asset: asset)
+        gen.appliesPreferredTrackTransform = true
+        gen.maximumSize = CGSize(width: 192, height: 192)
+        var frames: [CGImage] = []
+        for i in 0..<maxSamples {
+            let t = durationSec * (Double(i) + 0.5) / Double(maxSamples)
+            if let cg = try? gen.copyCGImage(at: CMTime(seconds: t, preferredTimescale: 600), actualTime: nil) {
+                frames.append(cg)
+            }
+        }
+        return frames
     }
 
     static func detectExplicitTerms(in lowerText: String) -> [String] {

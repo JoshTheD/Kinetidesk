@@ -110,7 +110,7 @@ struct InspectorView: View {
                     HStack(spacing: 5) {
                         DWBadge(
                             text: item.kind.label,
-                            color: item.kind == .gif ? DWTheme.accent : DWTheme.accentSecondary
+                            color: badgeColor(for: item.kind)
                         )
                         if isActive {
                             DWBadge(text: "LIVE", color: DWTheme.success, solid: true)
@@ -302,19 +302,30 @@ struct InspectorView: View {
         }
     }
 
+    private func badgeColor(for kind: WallpaperKind) -> Color {
+        switch kind {
+        case .gif: return DWTheme.accent
+        case .video: return Color(hex: "#FF9F38")
+        case .image: return DWTheme.success
+        case .web: return DWTheme.accentSecondary
+        }
+    }
+
     @ViewBuilder
     private func adjustTab(binding: Binding<WallpaperItem>, item: WallpaperItem) -> some View {
-        if item.kind == .gif {
-            DWSectionHeader(title: "Playback", icon: "play.circle.fill")
-            DWSliderRow(
-                title: "Animation Speed",
-                value: binding.adjustments.playbackSpeed,
-                range: 0.1...3.0,
-                defaultValue: 1.0,
-                format: { String(format: "%.2f×", $0) }
-            )
+        if item.kind != .web {
+            if item.kind.isAnimated {
+                DWSectionHeader(title: "Playback", icon: "play.circle.fill")
+                DWSliderRow(
+                    title: "Animation Speed",
+                    value: binding.adjustments.playbackSpeed,
+                    range: 0.1...3.0,
+                    defaultValue: 1.0,
+                    format: { String(format: "%.2f×", $0) }
+                )
 
-            Divider().background(DWTheme.border)
+                Divider().background(DWTheme.border)
+            }
 
             DWSectionHeader(title: "Framing", icon: "aspectratio")
             VStack(alignment: .leading, spacing: 6) {
@@ -624,17 +635,35 @@ struct InspectorView: View {
                 .background(RoundedRectangle(cornerRadius: 8).fill(DWTheme.bgCard))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(DWTheme.border, lineWidth: 0.8))
         } else {
-            DWSectionHeader(title: "GIF Source Details", icon: "doc.richtext")
+            let sectionTitle = item.kind == .video ? "Video Source Details" : (item.kind == .image ? "Image Source Details" : "GIF Source Details")
+            DWSectionHeader(title: sectionTitle, icon: "doc.richtext")
             VStack(alignment: .leading, spacing: 8) {
                 metaRow(label: "File", value: item.isBundledPreset ? "Built-in Preset" : item.source)
                 if let w = item.width, let h = item.height {
                     metaRow(label: "Resolution", value: "\(w) × \(h) px")
                 }
-                if let frames = item.frameCount {
+                if let frames = item.frameCount, item.kind == .gif {
                     metaRow(label: "Frames", value: "\(frames)")
                 }
                 if let bytes = item.fileSizeBytes {
                     metaRow(label: "Size", value: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+                }
+                if let colors = item.dominantColors, !colors.isEmpty {
+                    HStack {
+                        Text("Palette")
+                            .font(.system(size: 11))
+                            .foregroundColor(DWTheme.textMuted)
+                        Spacer()
+                        HStack(spacing: 4) {
+                            ForEach(colors.prefix(5), id: \.self) { hex in
+                                Circle()
+                                    .fill(Color(hex: hex))
+                                    .frame(width: 12, height: 12)
+                                    .overlay(Circle().stroke(Color.white.opacity(0.28), lineWidth: 0.8))
+                                    .help(hex)
+                            }
+                        }
+                    }
                 }
             }
             .padding(10)
@@ -642,25 +671,32 @@ struct InspectorView: View {
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(DWTheme.border, lineWidth: 0.8))
 
             HStack(spacing: 8) {
-                Button {
-                    let panel = NSOpenPanel()
-                    panel.allowedContentTypes = [.gif]
-                    panel.canChooseFiles = true
-                    panel.canChooseDirectories = false
-                    if panel.runModal() == .OK, let url = panel.url {
-                        try? store.replaceLocalGIF(for: item.id, with: url)
+                if item.kind == .gif {
+                    Button {
+                        let panel = NSOpenPanel()
+                        panel.allowedContentTypes = [.gif]
+                        panel.canChooseFiles = true
+                        panel.canChooseDirectories = false
+                        if panel.runModal() == .OK, let url = panel.url {
+                            try? store.replaceLocalGIF(for: item.id, with: url)
+                        }
+                    } label: {
+                        Label("Replace GIF…", systemImage: "arrow.triangle.2.circlepath")
+                            .frame(maxWidth: .infinity)
                     }
-                } label: {
-                    Label("Replace GIF…", systemImage: "arrow.triangle.2.circlepath")
-                        .frame(maxWidth: .infinity)
+                    .buttonStyle(DWSecondaryButtonStyle(compact: true))
                 }
-                .buttonStyle(DWSecondaryButtonStyle(compact: true))
 
                 if let url = store.resolveURL(for: item) {
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
                     } label: {
-                        Image(systemName: "folder")
+                        if item.kind == .gif {
+                            Image(systemName: "folder")
+                        } else {
+                            Label("Reveal in Finder", systemImage: "folder")
+                                .frame(maxWidth: .infinity)
+                        }
                     }
                     .buttonStyle(DWSecondaryButtonStyle(compact: true))
                     .help("Reveal in Finder")

@@ -31,6 +31,10 @@ struct ContentView: View {
             break
         case .gifs:
             list = list.filter { $0.kind == .gif }
+        case .videos:
+            list = list.filter { $0.kind == .video }
+        case .images:
+            list = list.filter { $0.kind == .image }
         case .web:
             list = list.filter { $0.kind == .web }
         case .favorites:
@@ -220,15 +224,23 @@ struct ContentView: View {
 
     private func pickAndImportGIF() {
         let panel = NSOpenPanel()
-        panel.title = "Import Animated GIF Wallpaper"
-        panel.allowedContentTypes = [.gif]
+        panel.title = "Import Media Wallpaper (GIF, MP4, PNG, JPG, WebP, HEIC)"
+        var types: [UTType] = [.gif, .mpeg4Movie, .quickTimeMovie, .png, .jpeg, .heic, .bmp, .tiff]
+        if let webp = UTType(filenameExtension: "webp") { types.append(webp) }
+        if let m4v = UTType(filenameExtension: "m4v") { types.append(m4v) }
+        panel.allowedContentTypes = types
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK else { return }
 
         var lastItem: WallpaperItem?
         for url in panel.urls {
-            if let item = try? store.importLocalGIF(from: url) {
+            let ext = url.pathExtension.lowercased()
+            if ext == "gif", let item = try? store.importLocalGIF(from: url) {
+                lastItem = item
+            } else if ["mp4", "mov", "m4v"].contains(ext), let item = try? store.importLocalVideo(from: url) {
+                lastItem = item
+            } else if let item = try? store.importLocalImage(from: url) {
                 lastItem = item
             }
         }
@@ -271,11 +283,17 @@ struct ContentView: View {
                         if ext == "gif", let item = try? store.importLocalGIF(from: url) {
                             selectedID = item.id
                             engine.apply(item, to: selectedDisplayKey)
+                        } else if ["mp4", "mov", "m4v"].contains(ext), let item = try? store.importLocalVideo(from: url) {
+                            selectedID = item.id
+                            engine.apply(item, to: selectedDisplayKey)
+                        } else if ["png", "jpg", "jpeg", "webp", "heic", "bmp", "tiff"].contains(ext), let item = try? store.importLocalImage(from: url) {
+                            selectedID = item.id
+                            engine.apply(item, to: selectedDisplayKey)
                         } else if ext == "html" || ext == "htm", let item = try? store.importLocalHTML(from: url) {
                             selectedID = item.id
                             engine.apply(item, to: selectedDisplayKey)
                         } else {
-                            store.showToast("Unsupported file: .\(ext) (use .gif or .html)")
+                            store.showToast("Unsupported file: .\(ext)")
                         }
                     }
                 }

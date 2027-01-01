@@ -104,6 +104,30 @@ struct WallpaperSurfaceView: View {
                 maxFPS: maxFPS
             )
             .id(itemID)
+        case .video:
+            if isThumbnail {
+                StillImageNSViewRepresentable(
+                    url: sourceURL,
+                    adjustments: adjustments,
+                    isThumbnail: true
+                )
+                .id(itemID)
+            } else {
+                VideoNSView(
+                    url: sourceURL,
+                    adjustments: adjustments,
+                    isPaused: isPaused,
+                    isMuted: isMuted
+                )
+                .id(itemID)
+            }
+        case .image:
+            StillImageNSViewRepresentable(
+                url: sourceURL,
+                adjustments: adjustments,
+                isThumbnail: isThumbnail
+            )
+            .id(itemID)
         case .web:
             let needsTransform = adjustments.flipHorizontal || adjustments.flipVertical
             let needsOffset = abs(adjustments.offsetX) > 0.002 || abs(adjustments.offsetY) > 0.002

@@ -33,6 +33,7 @@ done < <(find "$PROJECT_DIR/Sources/DriftWall" -name '*.swift' -print0 | sort -z
     -target arm64-apple-macosx14.0 \
     "${SDK_ARGS[@]}" \
     -framework AppKit \
+    -framework AVFoundation \
     -framework SwiftUI \
     -framework WebKit \
     -framework ImageIO \

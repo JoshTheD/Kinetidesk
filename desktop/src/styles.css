@@ -271,13 +271,15 @@ html, body {
   position: relative; aspect-ratio: 16 / 10; background: var(--elev); overflow: hidden;
   display: grid; place-items: center;
 }
-.card-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.card-thumb img, .card-thumb video { width: 100%; height: 100%; object-fit: cover; }
 .card-badges { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 5px; align-items: center; }
 .badge {
   font-size: 9.5px; font-weight: 700; letter-spacing: 0.5px; padding: 2px 6px; border-radius: 99px;
   background: rgba(0,0,0,0.68); color: #F0F4FF; border: 1px solid rgba(255,255,255,0.22);
 }
 .badge.gif { color: #7EE8FF; border-color: rgba(126,232,255,0.5); }
+.badge.video { color: #FFB86C; border-color: rgba(255,159,56,0.55); }
+.badge.image { color: #7CF5B8; border-color: rgba(40,224,155,0.5); }
 .badge.web { color: #D2C4FF; border-color: rgba(210,196,255,0.5); }
 .badge.live { margin-left: auto; background: var(--success); color: #041019; border: 0; }
 .card-foot { padding: 9px 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -297,7 +299,7 @@ html, body {
   aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; background: var(--card);
   border: 1px solid var(--border-strong); display: grid; place-items: center;
 }
-.insp-preview img, .insp-preview iframe { width: 100%; height: 100%; border: 0; object-fit: cover; }
+.insp-preview img, .insp-preview video, .insp-preview iframe { width: 100%; height: 100%; border: 0; object-fit: cover; }
 .insp-header { display: flex; gap: 6px; }
 .insp-title { flex: 1; font-weight: 700; font-size: 13.5px; }
 .tabs { display: flex; gap: 4px; background: var(--card); padding: 3px; border-radius: 9px; }
@@ -335,10 +337,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .panel-footer { padding: 14px; border-top: 1px solid var(--border); }
 
 /* Community tags */
-.tags-row { display: flex; gap: 6px; margin-bottom: 14px; overflow-x: auto; }
+.tags-row { display: flex; gap: 6px; margin-bottom: 14px; overflow-x: auto; flex-wrap: wrap; }
 .tag-pill {
   padding: 5px 10px; border-radius: 99px; border: 0; font-size: 11px; font-weight: 600;
-  cursor: pointer; background: var(--surface-tint); color: var(--muted);
+  cursor: pointer; background: var(--surface-tint); color: var(--muted); white-space: nowrap;
 }
 .tag-pill.active { background: var(--accent); color: var(--accent-ink); }
 

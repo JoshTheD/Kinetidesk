@@ -22,10 +22,22 @@ struct CommunityWallpaper: Identifiable, Codable, Equatable, Hashable {
     var frameCount: Int?
     var dateAdded: String?
     var ageRating: AgeRating = .everyone
+    var dominantColors: [String] = []
 
     var isMature: Bool {
         if ageRating == .mature18 { return true }
         return tags.contains { ["18+", "nsfw", "r18", "r-18", "explicit"].contains($0.lowercased()) }
+    }
+
+    var fileExtension: String {
+        let ext = (URL(string: url)?.pathExtension ?? "").lowercased()
+        if !ext.isEmpty { return ext }
+        switch kind {
+        case .gif: return "gif"
+        case .video: return "mp4"
+        case .image: return "png"
+        case .web: return "html"
+        }
     }
 
     var resolutionLabel: String {
@@ -36,7 +48,7 @@ struct CommunityWallpaper: Identifiable, Codable, Equatable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, author, description, kind, url, thumbnailURL, tags, width, height, frameCount, dateAdded, ageRating
+        case id, title, author, description, kind, url, thumbnailURL, tags, width, height, frameCount, dateAdded, ageRating, dominantColors
     }
 
     init(
@@ -52,7 +64,8 @@ struct CommunityWallpaper: Identifiable, Codable, Equatable, Hashable {
         height: Int?,
         frameCount: Int?,
         dateAdded: String?,
-        ageRating: AgeRating = .everyone
+        ageRating: AgeRating = .everyone,
+        dominantColors: [String] = []
     ) {
         self.id = id
         self.title = title
@@ -67,6 +80,7 @@ struct CommunityWallpaper: Identifiable, Codable, Equatable, Hashable {
         self.frameCount = frameCount
         self.dateAdded = dateAdded
         self.ageRating = ageRating
+        self.dominantColors = dominantColors
     }
 
     init(from decoder: Decoder) throws {
@@ -85,6 +99,7 @@ struct CommunityWallpaper: Identifiable, Codable, Equatable, Hashable {
         dateAdded = try c.decodeIfPresent(String.self, forKey: .dateAdded)
         let rawRating = try c.decodeIfPresent(String.self, forKey: .ageRating)
         ageRating = (rawRating == "18+" || rawRating == "mature18") ? .mature18 : .everyone
+        dominantColors = try c.decodeIfPresent([String].self, forKey: .dominantColors) ?? []
     }
 }
 
@@ -226,7 +241,9 @@ final class CommunityService: ObservableObject {
         gifURLOrPlaceholder: String,
         ageRating: AgeRating = .everyone,
         pendingAdminReview: Bool = false,
-        safetyReasons: [String] = []
+        safetyReasons: [String] = [],
+        dominantColors: [String] = [],
+        mediaKind: WallpaperKind = .gif
     ) -> URL? {
         var components = URLComponents(string: "https://github.com/JoshTheD/Kinetidesk/issues/new")!
         let finalTags = ageRating == .mature18
@@ -235,6 +252,7 @@ final class CommunityService: ObservableObject {
         let reviewNote = pendingAdminReview
             ? "Pending Admin Approval" + (safetyReasons.isEmpty ? "" : "\n\nSafety Check Notes:\n- " + safetyReasons.joined(separator: "\n- "))
             : "Standard Submission"
+        let colorLine = dominantColors.isEmpty ? "Auto-detect" : dominantColors.joined(separator: ", ")
         let body = """
         ### Wallpaper Title
         \(title)
@@ -242,8 +260,14 @@ final class CommunityService: ObservableObject {
         ### Author
         \(author.isEmpty ? "Anonymous" : author)
 
+        ### Media Type
+        \(mediaKind.label)
+
         ### Age Rating
         \(ageRating.fullLabel)
+
+        ### Dominant Colors
+        \(colorLine)
 
         ### Review Status
         \(reviewNote)
@@ -276,6 +300,8 @@ final class CommunityService: ObservableObject {
         description: String,
         tags: [String],
         ageRating: AgeRating = .everyone,
+        dominantColors: [String] = [],
+        mediaKind: WallpaperKind = .gif,
         repo: String = "JoshTheD/Kinetidesk",
         token: String
     ) async throws -> CommunityWallpaper {
@@ -284,17 +310,20 @@ final class CommunityService: ObservableObject {
             throw NSError(domain: "KinetiDeskCommunity", code: 401,
                           userInfo: [NSLocalizedDescriptionKey: "Enter a GitHub token with repo scope."])
         }
-        let gifData = try Data(contentsOf: gifFileURL)
+        let fileData = try Data(contentsOf: gifFileURL)
+        let ext = gifFileURL.pathExtension.isEmpty ? (mediaKind == .video ? "mp4" : (mediaKind == .image ? "png" : "gif")) : gifFileURL.pathExtension.lowercased()
         let slug = Self.slugify(title) + "-" + String(UUID().uuidString.prefix(6)).lowercased()
-        let repoGifPath = "community/gifs/\(slug).gif"
-        let meta = GIFDecoder.shared.metadata(for: gifFileURL)
+        let folder = ext == "gif" ? "community/gifs" : "community/media"
+        let repoFilePath = "\(folder)/\(slug).\(ext)"
+        let meta = ext == "gif" ? GIFDecoder.shared.metadata(for: gifFileURL) : nil
+        let colors = dominantColors.isEmpty ? ColorPaletteExtractor.extract(from: gifFileURL) : dominantColors
 
-        // 1. Upload GIF file to community/gifs/
+        // 1. Upload media file to repository
         try await githubPutFile(
             repo: repo,
-            path: repoGifPath,
-            contentBase64: gifData.base64EncodedString(),
-            message: "Add community wallpaper GIF: \(title)",
+            path: repoFilePath,
+            contentBase64: fileData.base64EncodedString(),
+            message: "Add community wallpaper (\(ext.uppercased())): \(title)",
             token: trimmedToken,
             existingSHA: nil
         )
@@ -303,7 +332,7 @@ final class CommunityService: ObservableObject {
         let catalogPath = "community/catalog.json"
         let (existingCatalog, sha) = try await githubGetCatalog(repo: repo, path: catalogPath, token: trimmedToken)
 
-        let rawURL = "https://raw.githubusercontent.com/\(repo)/main/\(repoGifPath)"
+        let rawURL = "https://raw.githubusercontent.com/\(repo)/main/\(repoFilePath)"
         let iso = ISO8601DateFormatter().string(from: Date())
         let finalTags = ageRating == .mature18
             ? Array(Set(tags + ["18+"]))
@@ -313,7 +342,7 @@ final class CommunityService: ObservableObject {
             title: title,
             author: author.isEmpty ? "Community" : author,
             description: description.isEmpty ? nil : description,
-            kind: .gif,
+            kind: mediaKind,
             url: rawURL,
             thumbnailURL: nil,
             tags: finalTags,
@@ -321,7 +350,8 @@ final class CommunityService: ObservableObject {
             height: meta?.height,
             frameCount: meta?.frameCount,
             dateAdded: iso,
-            ageRating: ageRating
+            ageRating: ageRating,
+            dominantColors: colors
         )
 
         var updated = existingCatalog

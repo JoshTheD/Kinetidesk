@@ -14,7 +14,8 @@
       "height": 400,
       "frameCount": 42,
       "dateAdded": "2026-12-30T19:26:00Z",
-      "ageRating": "everyone"
+      "ageRating": "everyone",
+      "dominantColors": ["#00D4FF", "#6D5DFF", "#1A2231", "#0B5E73", "#89DCEB"]
     },
     {
       "id": "starfall-bokeh-starter",
@@ -28,7 +29,8 @@
       "height": 400,
       "frameCount": 42,
       "dateAdded": "2026-12-30T19:26:00Z",
-      "ageRating": "everyone"
+      "ageRating": "everyone",
+      "dominantColors": ["#121024", "#6D5DFF", "#F9E2AF", "#2B3A67", "#E6B8A2"]
     }
   ]
 }
