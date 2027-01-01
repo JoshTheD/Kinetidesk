@@ -22,6 +22,7 @@ struct PublishCommunitySheet: View {
     @State private var extractedColors: [String] = []
     @State private var fileSizeBytes: Int64 = 0
     @State private var isDropTargeted: Bool = false
+    @State private var showingSetupWizard: Bool = false
     @State private var isScanning: Bool = false
     @State private var flaggedResult: ContentSafetyResult?
     @State private var statusMessage: String?
@@ -89,12 +90,18 @@ struct PublishCommunitySheet: View {
                         .font(.system(size: 11.5))
                         .foregroundColor(DWTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack {
+                    HStack(spacing: 8) {
+                        Button {
+                            showingSetupWizard = true
+                        } label: {
+                            Label("Start Guided Setup (No Terminal)", systemImage: "wand.and.stars")
+                        }
+                        .buttonStyle(DWPrimaryButtonStyle(compact: true))
                         Button("Open Settings") {
                             dismiss()
                             NotificationCenter.default.post(name: .kinetiDeskOpenSettings, object: nil)
                         }
-                        .buttonStyle(DWPrimaryButtonStyle(compact: true))
+                        .buttonStyle(DWSecondaryButtonStyle(compact: true))
                         Spacer()
                     }
                 }
@@ -278,6 +285,9 @@ struct PublishCommunitySheet: View {
         .frame(width: 560, height: 560)
         .background(DWTheme.bgPanel)
         .preferredColorScheme(store.settings.activePalette.isLight ? .light : .dark)
+        .sheet(isPresented: $showingSetupWizard) {
+            CommunitySetupSheet(store: store, community: community)
+        }
         .onAppear {
             if let seed = initialItem {
                 sourceMode = 0

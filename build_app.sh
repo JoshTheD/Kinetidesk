@@ -62,6 +62,12 @@ if [ -d "$PROJECT_DIR/Resources/Presets" ]; then
     cp -R "$PROJECT_DIR/Resources/Presets/"* "$APP_BUNDLE/Contents/Resources/Presets/"
 fi
 
+if [ -f "$PROJECT_DIR/community-api/src/index.js" ]; then
+    mkdir -p "$APP_BUNDLE/Contents/Resources/CommunityAPI"
+    cp "$PROJECT_DIR/community-api/src/index.js" "$APP_BUNDLE/Contents/Resources/CommunityAPI/index.js"
+    cp "$PROJECT_DIR/community-api/schema.sql" "$APP_BUNDLE/Contents/Resources/CommunityAPI/schema.sql"
+fi
+
 echo "▸ Ad-hoc signing $APP_NAME.app..."
 codesign --force --deep --sign - "$APP_BUNDLE"
 

@@ -715,6 +715,22 @@ private func runNewFeatureTests() {
           decodedPending?.status == "pending" &&
           decodedPending?.fileSizeBytes == 23068672 &&
           decodedPending?.moderationReasons?.count == 1)
+
+    let genPass = CloudflareProvisioner.generateAdminPassword()
+    let cfMeta = try? CloudflareProvisioner.buildWorkerMetadata(bucketName: "kinetidesk-community", databaseID: "db-123", adminKey: genPass)
+    let cfMetaStr = cfMeta.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    let cfMultipart = cfMeta.map { CloudflareProvisioner.buildWorkerMultipartBody(metadataJSON: $0, scriptSource: "export default {}", boundary: "B1") } ?? Data()
+    let cfMultiStr = String(data: cfMultipart, encoding: .utf8) ?? ""
+    check("CloudflareProvisioner builds valid Worker metadata, password & multipart upload",
+          genPass.hasPrefix("kd-") && genPass.count >= 18 &&
+          cfMetaStr.contains("r2_bucket") &&
+          cfMetaStr.contains("db-123") &&
+          cfMetaStr.contains("ADMIN_KEY") &&
+          cfMultiStr.contains("application/javascript+module") &&
+          cfMultiStr.contains("export default {}"))
+    check("CloudflareProvisioner locates community-api worker script & schema",
+          CloudflareProvisioner.loadBundledAsset(filename: "index.js") != nil &&
+          CloudflareProvisioner.loadBundledAsset(filename: "schema.sql") != nil)
 }
 
 @main

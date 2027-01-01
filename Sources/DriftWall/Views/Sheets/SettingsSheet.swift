@@ -114,6 +114,7 @@ struct SettingsSheet: View {
     @State private var builderAccent: Color = Color(hex: "#FF7AC6")
     @State private var builderAccent2: Color = Color(hex: "#78E8FF")
     @State private var themeError: String?
+    @State private var showingSetupWizard: Bool = false
 
     private var trimmedQuery: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -327,6 +328,9 @@ struct SettingsSheet: View {
         }
         .frame(width: 780, height: 590)
         .preferredColorScheme(store.settings.activePalette.isLight ? .light : .dark)
+        .sheet(isPresented: $showingSetupWizard) {
+            CommunitySetupSheet(store: store, community: community)
+        }
         .onAppear {
             let mediaDir = store.mediaDirectoryURL
             Task.detached(priority: .utility) {
@@ -707,37 +711,78 @@ struct SettingsSheet: View {
             }
 
             settingsCard {
-                HStack {
-                    DWSectionHeader(title: "Setup Guide — Enable Direct Uploads (Free)", icon: "list.number")
-                    Spacer()
-                    Button("Copy Commands") {
-                        let cmds = """
-                        cd community-api
-                        npm install
-                        npx wrangler login
-                        npx wrangler r2 bucket create kinetidesk-community
-                        npx wrangler d1 create kinetidesk-community-db
-                        # Paste the printed database_id into community-api/wrangler.toml
-                        npm run db:init
-                        npx wrangler secret put ADMIN_KEY
-                        npm run deploy
-                        """
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(cmds, forType: .string)
-                        store.showToast("Copied setup commands!")
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color(hex: "#38BDF8").opacity(0.18))
+                            .frame(width: 40, height: 40)
+                        Image(systemName: "wand.and.stars")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(Color(hex: "#38BDF8"))
                     }
-                    .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Automatic Setup — No Terminal Needed")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(DWTheme.textPrimary)
+                        Text("Paste a free Cloudflare API token and KinetiDesk creates the storage, database, and upload server for you automatically.")
+                            .font(.system(size: 11))
+                            .foregroundColor(DWTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
                 }
-                Text("1. Create a free Cloudflare account at dash.cloudflare.com and enable R2 (10 GB free, zero bandwidth fees).")
-                Text("2. Make sure Node.js 20+ is installed, then open a terminal in the repo's `community-api/` folder.")
-                Text("3. Run `npm install` and `npx wrangler login` to sign in to Cloudflare.")
-                Text("4. Create storage & database:\n   • `npx wrangler r2 bucket create kinetidesk-community`\n   • `npx wrangler d1 create kinetidesk-community-db`")
-                Text("5. Copy the printed `database_id` into `community-api/wrangler.toml`, then run `npm run db:init`.")
-                Text("6. Set your private moderation password with `npx wrangler secret put ADMIN_KEY` (used in Community → Review Queue).")
-                Text("7. Run `npm run deploy`, paste the printed `https://…workers.dev` URL above, and click **Test**.")
+                HStack(spacing: 8) {
+                    Button {
+                        showingSetupWizard = true
+                    } label: {
+                        Label(community.isDirectAPIConfigured ? "Re-Run Guided Setup…" : "Start Guided Setup…", systemImage: "sparkles")
+                    }
+                    .buttonStyle(DWPrimaryButtonStyle(compact: true))
+                    if let healthURL = URL(string: "\(community.normalizedAPIBaseURL)/api/health"), community.isDirectAPIConfigured {
+                        Button("Open Health Check") {
+                            NSWorkspace.shared.open(healthURL)
+                        }
+                        .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                    }
+                }
             }
-            .font(.system(size: 11))
+
+            DisclosureGroup("Advanced: Manual Terminal Setup (Optional)") {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("If you prefer deploying via Wrangler CLI instead of the Guided Setup wizard:")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(DWTheme.textMuted)
+                        Spacer()
+                        Button("Copy Commands") {
+                            let cmds = """
+                            cd community-api
+                            npm install
+                            npx wrangler login
+                            npx wrangler r2 bucket create kinetidesk-community
+                            npx wrangler d1 create kinetidesk-community-db
+                            # Paste the printed database_id into community-api/wrangler.toml
+                            npm run db:init
+                            npx wrangler secret put ADMIN_KEY
+                            npm run deploy
+                            """
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(cmds, forType: .string)
+                            store.showToast("Copied setup commands!")
+                        }
+                        .buttonStyle(DWSecondaryButtonStyle(compact: true))
+                    }
+                    Text("1. Enable R2 on a free account at dash.cloudflare.com.\n2. Run the copied commands inside `community-api/` (Node.js 20+ required).\n3. Paste the printed `https://…workers.dev` URL above and click **Test**.")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(DWTheme.textSecondary)
+                }
+                .padding(.top, 6)
+            }
+            .font(.system(size: 11, weight: .medium))
             .foregroundColor(DWTheme.textSecondary)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 11).fill(DWTheme.bgCard))
+            .overlay(RoundedRectangle(cornerRadius: 11).stroke(DWTheme.border, lineWidth: 0.8))
         }
     }
 
