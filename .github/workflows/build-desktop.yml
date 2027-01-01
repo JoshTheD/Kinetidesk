@@ -1,9 +1,11 @@
 name: Build Windows & Linux
 
 on:
-  push:
-    tags:
-      - 'v*'
+  # Temporarily paused automatic tag triggers while finalizing the macOS build.
+  # Re-enable push.tags when ready to resume Windows & Linux builds.
+  # push:
+  #   tags:
+  #     - 'v*'
   workflow_dispatch:
     inputs:
       release_tag:
