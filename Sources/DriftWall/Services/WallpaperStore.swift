@@ -1,5 +1,9 @@
 import Foundation
 import AppKit
+
+extension Notification.Name {
+    static let kinetiDeskOpenSettings = Notification.Name("com.kinetidesk.openSettings")
+}
 import Combine
 
 @MainActor
@@ -484,10 +488,12 @@ final class WallpaperStore: ObservableObject {
         let token = UUID()
         toastToken = token
         statusBanner = message
-        NSAccessibility.post(element: NSApp.mainWindow as Any, notification: .announcementRequested, userInfo: [
-            .announcement: message,
-            .priority: NSAccessibilityPriorityLevel.medium.rawValue
-        ])
+        if let win = NSApp.mainWindow ?? NSApp.keyWindow {
+            NSAccessibility.post(element: win, notification: .announcementRequested, userInfo: [
+                .announcement: message,
+                .priority: NSAccessibilityPriorityLevel.medium.rawValue
+            ])
+        }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_600_000_000)
             if self.toastToken == token {

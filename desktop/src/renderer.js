@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.4' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.5' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -83,7 +83,7 @@ function renderAll() {
 
   // Theme & Status
   applyActiveTheme();
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.4'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.5'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   renderSidebarWidgets();
@@ -1130,10 +1130,16 @@ function bindUI() {
   $('insp-fav').onclick = () => { if (selectedId) window.driftwall.toggleFavorite(selectedId); };
   $('insp-apply').onclick = () => { if (selectedId) { window.driftwall.applyWallpaper(selectedId, state.settings.lastSelectedDisplayKey || 'ALL'); showToast('Wallpaper applied!'); } };
   $('insp-delete').onclick = () => { if (selectedId) { const id = selectedId; selectedId = null; window.driftwall.deleteItem(id); } };
-  $('modal-backdrop').onclick = (e) => { if (e.target.id === 'modal-backdrop') $('modal-backdrop').classList.add('hidden'); };
+  $('modal-backdrop').onclick = (e) => {
+    if (e.target.id === 'modal-backdrop') {
+      $('modal-content').classList.remove('settings-modal');
+      $('modal-backdrop').classList.add('hidden');
+    }
+  };
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('modal-backdrop').classList.contains('hidden')) {
       applyActiveTheme();
+      $('modal-content').classList.remove('settings-modal');
       $('modal-backdrop').classList.add('hidden');
     }
   });

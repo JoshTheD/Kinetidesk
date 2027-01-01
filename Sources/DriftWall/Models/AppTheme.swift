@@ -280,19 +280,31 @@ struct AppThemePalette: Equatable, Hashable {
         [bgCanvasHex, bgCardHex, accentHex, accentSecondaryHex]
     }
 
-    var bgCanvas: Color { Color(hex: bgCanvasHex) }
-    var bgPanel: Color { Color(hex: bgPanelHex) }
-    var bgCard: Color { Color(hex: bgCardHex) }
-    var bgElevated: Color { Color(hex: bgElevatedHex) }
-    var accent: Color { Color(hex: accentHex) }
-    var accentSecondary: Color { Color(hex: accentSecondaryHex) }
-    var accentInk: Color { Color(hex: accentInkHex) }
-    var success: Color { Color(hex: successHex) }
-    var warning: Color { Color(hex: warningHex) }
-    var danger: Color { Color(hex: dangerHex) }
-    var textPrimary: Color { Color(hex: textPrimaryHex) }
-    var textSecondary: Color { Color(hex: textSecondaryHex) }
-    var textMuted: Color { Color(hex: textMutedHex) }
+    private static var hexColorCache: [String: Color] = [:]
+    private static let hexCacheLock = NSLock()
+
+    static func cachedColor(hex: String) -> Color {
+        hexCacheLock.lock()
+        defer { hexCacheLock.unlock() }
+        if let hit = hexColorCache[hex] { return hit }
+        let color = Color(hex: hex)
+        hexColorCache[hex] = color
+        return color
+    }
+
+    var bgCanvas: Color { Self.cachedColor(hex: bgCanvasHex) }
+    var bgPanel: Color { Self.cachedColor(hex: bgPanelHex) }
+    var bgCard: Color { Self.cachedColor(hex: bgCardHex) }
+    var bgElevated: Color { Self.cachedColor(hex: bgElevatedHex) }
+    var accent: Color { Self.cachedColor(hex: accentHex) }
+    var accentSecondary: Color { Self.cachedColor(hex: accentSecondaryHex) }
+    var accentInk: Color { Self.cachedColor(hex: accentInkHex) }
+    var success: Color { Self.cachedColor(hex: successHex) }
+    var warning: Color { Self.cachedColor(hex: warningHex) }
+    var danger: Color { Self.cachedColor(hex: dangerHex) }
+    var textPrimary: Color { Self.cachedColor(hex: textPrimaryHex) }
+    var textSecondary: Color { Self.cachedColor(hex: textSecondaryHex) }
+    var textMuted: Color { Self.cachedColor(hex: textMutedHex) }
     var border: Color { (isLight ? Color.black : Color.white).opacity(borderAlpha) }
     var borderStrong: Color { (isLight ? Color.black : Color.white).opacity(borderStrongAlpha) }
 

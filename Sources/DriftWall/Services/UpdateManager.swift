@@ -45,7 +45,7 @@ final class UpdateManager: ObservableObject {
     }
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.3.4"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.3.5"
     }
 
     private func scheduleAutoChecks() {

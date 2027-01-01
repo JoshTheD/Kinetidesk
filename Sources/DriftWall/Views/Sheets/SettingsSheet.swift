@@ -206,8 +206,7 @@ struct SettingsSheet: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                 }
-
-                Spacer(minLength: 0)
+                .frame(maxHeight: .infinity)
 
                 Text("KinetiDesk v\(updateManager.currentVersion)")
                     .font(.system(size: 10, design: .monospaced))
@@ -315,9 +314,18 @@ struct SettingsSheet: View {
         }
         .frame(width: 780, height: 590)
         .preferredColorScheme(store.settings.activePalette.isLight ? .light : .dark)
-        .id(store.settings.activePalette.cacheKey)
         .onAppear {
-            cacheSize = store.mediaFolderSizeString()
+            let mediaDir = store.mediaDirectoryURL
+            Task.detached(priority: .utility) {
+                var total: Int64 = 0
+                if let files = try? FileManager.default.contentsOfDirectory(at: mediaDir, includingPropertiesForKeys: [.fileSizeKey]) {
+                    for url in files {
+                        total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                    }
+                }
+                let formatted = ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
+                await MainActor.run { cacheSize = formatted }
+            }
         }
     }
 

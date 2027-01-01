@@ -87,6 +87,13 @@ struct KinetiDeskApp: App {
         .defaultSize(width: 1280, height: 800)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    windowCoordinator.showStudioWindow()
+                    NotificationCenter.default.post(name: .kinetiDeskOpenSettings, object: nil)
+                }
+                .keyboardShortcut(",", modifiers: [.command])
+            }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
                     updateManager.checkForUpdates(userInitiated: true)
@@ -110,16 +117,12 @@ struct KinetiDeskApp: App {
             }
         }
 
+        // Use a read-only constant binding so SwiftUI's AttributeGraph can never call
+        // saveSettings() inside a transaction flush (which caused a 99% CPU hang on macOS 27).
         MenuBarExtra(
             "KinetiDesk",
             systemImage: "sparkles.tv",
-            isInserted: Binding(
-                get: { store.settings.showMenuBarIcon },
-                set: { newVal in
-                    store.settings.showMenuBarIcon = newVal
-                    store.saveSettings()
-                }
-            )
+            isInserted: .constant(store.settings.showMenuBarIcon)
         ) {
             MenuBarView(
                 store: store,

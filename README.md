@@ -7,7 +7,7 @@ A cross-platform live wallpaper studio for **macOS, Windows, and Linux** inspire
 Go to the [Releases page](https://github.com/JoshTheD/Kinetidesk/releases/latest) and download the build for your operating system:
 
 ### macOS (Apple Silicon `arm64`, macOS 14+)
-1. Download **`KinetiDesk-v1.3.4-macOS-arm64.zip`**.
+1. Download **`KinetiDesk-v1.3.5-macOS-arm64.zip`**.
 2. Double-click the zip in `Downloads` to extract **`KinetiDesk.app`**.
 3. Drag **`KinetiDesk.app`** into **`Applications`**.
 4. First launch (ad-hoc signed, not Apple-notarized):
@@ -20,7 +20,7 @@ Go to the [Releases page](https://github.com/JoshTheD/Kinetidesk/releases/latest
 5. Closing the studio window keeps your wallpaper running in the **menu bar**; clicking the Dock icon reopens it.
 
 ### Windows (`x64`, Windows 10/11)
-1. Download **`KinetiDesk-v1.3.4-Windows-x64-Setup.exe`** (installer) or **`KinetiDesk-v1.3.4-Windows-x64.zip`** (portable).
+1. Download **`KinetiDesk-v1.3.5-Windows-x64-Setup.exe`** (installer) or **`KinetiDesk-v1.3.5-Windows-x64.zip`** (portable).
 2. Run the installer (if SmartScreen appears, click **More info → Run anyway**).
 3. Launch **KinetiDesk** from the Start Menu or Desktop shortcut. It automatically attaches to the Windows desktop layer (`WorkerW`) behind your desktop icons and minimizes to the **system tray** when closed.
 
@@ -34,9 +34,9 @@ curl -fsSL https://raw.githubusercontent.com/JoshTheD/Kinetidesk/main/scripts/in
 
 #### Arch Linux / CachyOS / EndeavourOS / Manjaro / Garuda
 - **Native `.pacman` package (no FUSE required):**
-  Download **`KinetiDesk-v1.3.4-Linux-x64.pacman`** and run:
+  Download **`KinetiDesk-v1.3.5-Linux-x64.pacman`** and run:
   ```bash
-  sudo pacman -U KinetiDesk-v1.3.4-Linux-x64.pacman
+  sudo pacman -U KinetiDesk-v1.3.5-Linux-x64.pacman
   ```
 - **AUR-style `PKGBUILD` (build locally with `makepkg`):**
   ```bash
@@ -45,30 +45,30 @@ curl -fsSL https://raw.githubusercontent.com/JoshTheD/Kinetidesk/main/scripts/in
   ```
 
 #### Fedora / Nobara / Bazzite / openSUSE (`.rpm`)
-Download **`KinetiDesk-v1.3.4-Linux-x86_64.rpm`** and run:
+Download **`KinetiDesk-v1.3.5-Linux-x86_64.rpm`** and run:
 ```bash
 # Fedora / Nobara
-sudo dnf install ./KinetiDesk-v1.3.4-Linux-x86_64.rpm
+sudo dnf install ./KinetiDesk-v1.3.5-Linux-x86_64.rpm
 
 # openSUSE
-sudo zypper install --allow-unsigned-rpm ./KinetiDesk-v1.3.4-Linux-x86_64.rpm
+sudo zypper install --allow-unsigned-rpm ./KinetiDesk-v1.3.5-Linux-x86_64.rpm
 ```
 
 #### Ubuntu / Debian / Linux Mint / Pop!_OS (`.deb`)
-Download **`KinetiDesk-v1.3.4-Linux-amd64.deb`** and run:
+Download **`KinetiDesk-v1.3.5-Linux-amd64.deb`** and run:
 ```bash
-sudo apt install ./KinetiDesk-v1.3.4-Linux-amd64.deb
+sudo apt install ./KinetiDesk-v1.3.5-Linux-amd64.deb
 ```
 
 #### Universal (`AppImage` / portable `tar.gz`)
 - **AppImage:**
   ```bash
-  chmod +x KinetiDesk-v1.3.4-Linux-x86_64.AppImage
-  ./KinetiDesk-v1.3.4-Linux-x86_64.AppImage
+  chmod +x KinetiDesk-v1.3.5-Linux-x86_64.AppImage
+  ./KinetiDesk-v1.3.5-Linux-x86_64.AppImage
   ```
   *(On Arch/CachyOS without `fuse2`: install `fuse2` or run with `--appimage-extract-and-run`.)*
 - **Portable `.tar.gz` (NixOS, Void, Gentoo, Alpine, etc.):**
-  Extract `KinetiDesk-v1.3.4-Linux-x64.tar.gz` and run `./kinetidesk-desktop`.
+  Extract `KinetiDesk-v1.3.5-Linux-x64.tar.gz` and run `./kinetidesk-desktop`.
 
 #### Wayland & X11 Compositor Notes
 - **X11 (XFCE, Cinnamon, MATE, i3, Plasma X11):** Uses native X11 `desktop` window layering behind icons automatically.
