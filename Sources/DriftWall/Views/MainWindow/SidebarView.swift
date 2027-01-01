@@ -10,6 +10,14 @@ struct SidebarView: View {
     @Binding var selectedDisplayKey: String
     @Binding var showingSettings: Bool
 
+    private var subtleFill: Color {
+        (DWTheme.current.isLight ? Color.black : Color.white).opacity(0.06)
+    }
+
+    private func rowVerticalPad(_ base: CGFloat) -> CGFloat {
+        store.settings.largerControls ? base + 3 : base
+    }
+
     private func count(for f: LibraryFilter) -> Int {
         switch f {
         case .all: return store.items.count
@@ -44,13 +52,15 @@ struct SidebarView: View {
                             Text("v\(updateManager.currentVersion)")
                                 .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                                 .foregroundColor(DWTheme.accent)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1.5)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
                                 .background(Capsule().fill(DWTheme.accent.opacity(0.14)))
                                 .overlay(Capsule().stroke(DWTheme.accent.opacity(0.3), lineWidth: 0.6))
+                                .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
                         .help("Click to check for updates")
+                        .accessibilityLabel("Version \(updateManager.currentVersion). Check for updates")
                     }
                     HStack(spacing: 5) {
                         Circle()
@@ -83,16 +93,19 @@ struct SidebarView: View {
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.system(size: 9.5, weight: .bold))
-                            .foregroundColor(Color(hex: "#041019").opacity(0.75))
+                            .foregroundColor(DWTheme.accentInk.opacity(0.8))
                     }
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
+                    .padding(.vertical, rowVerticalPad(7))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(DWTheme.accentGradient)
                     )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Update available: version \(update.version)")
                 .padding(.horizontal, 10)
                 .padding(.bottom, 10)
             }
@@ -146,17 +159,21 @@ struct SidebarView: View {
                                             .padding(.vertical, 1.5)
                                             .background(
                                                 Capsule()
-                                                    .fill(selected ? DWTheme.accent.opacity(0.16) : Color.white.opacity(0.05))
+                                                    .fill(selected ? DWTheme.accent.opacity(0.16) : subtleFill)
                                             )
                                     }
                                     .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
+                                    .padding(.vertical, rowVerticalPad(6))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     .background(
                                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                                             .fill(selected ? DWTheme.accent.opacity(0.12) : Color.clear)
                                     )
+                                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel("\(f.title), \(count(for: f)) wallpapers")
+                                .accessibilityAddTraits(selected ? .isSelected : [])
                             }
                         }
                     }
@@ -183,6 +200,7 @@ struct SidebarView: View {
                             .toggleStyle(.switch)
                             .controlSize(.mini)
                             .help("Mirror same wallpaper across all displays")
+                            .accessibilityLabel("Mirror across all displays")
                         }
                         .padding(.horizontal, 10)
 
@@ -277,7 +295,7 @@ struct SidebarView: View {
                     .frame(width: 18)
                 Text(title)
                     .font(.system(size: 12.5, weight: selected ? .bold : .medium))
-                    .foregroundColor(selected ? DWTheme.textPrimary : DWTheme.textPrimary.opacity(0.84))
+                    .foregroundColor(selected ? DWTheme.textPrimary : DWTheme.textPrimary.opacity(0.86))
                 Spacer()
                 if let badge = badge {
                     Text(badge)
@@ -285,21 +303,25 @@ struct SidebarView: View {
                         .foregroundColor(selected ? DWTheme.accent : DWTheme.textMuted)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(selected ? DWTheme.accent.opacity(0.18) : Color.white.opacity(0.06)))
+                        .background(Capsule().fill(selected ? DWTheme.accent.opacity(0.18) : subtleFill))
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 7.5)
+            .padding(.vertical, rowVerticalPad(7.5))
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(selected ? DWTheme.accent.opacity(0.16) : Color.clear)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(selected ? DWTheme.accent.opacity(0.38) : Color.clear, lineWidth: 0.8)
+                    .stroke(selected ? DWTheme.accent.opacity(store.settings.highContrast ? 0.8 : 0.38) : Color.clear, lineWidth: store.settings.highContrast ? 1.4 : 0.8)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(badge != nil ? "\(title), \(badge!)" : title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var statusLabel: String {
@@ -344,16 +366,20 @@ struct SidebarView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 6.5)
+            .padding(.vertical, rowVerticalPad(6.5))
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isSelected ? Color.white.opacity(0.08) : Color.clear)
+                    .fill(isSelected ? subtleFill : Color.clear)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(isSelected ? DWTheme.borderStrong : Color.clear, lineWidth: 0.8)
+                    .stroke(isSelected ? DWTheme.borderStrong : Color.clear, lineWidth: store.settings.highContrast ? 1.4 : 0.8)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(active?.title ?? subtitle)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

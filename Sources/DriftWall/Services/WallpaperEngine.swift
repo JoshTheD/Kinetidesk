@@ -35,6 +35,7 @@ final class WallpaperEngine: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var monitorTimer: Timer?
     private var rotationTimer: Timer?
+    private var lastRotationKey: String = ""
     private var screenObserver: NSObjectProtocol?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var isSystemSuspended = false
@@ -67,10 +68,15 @@ final class WallpaperEngine: ObservableObject {
     private func bindStore() {
         store.$settings
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.evaluateAutoPause()
-                self?.syncAllDesktopWindows()
-                self?.rebuildRotationTimer()
+            .sink { [weak self] s in
+                guard let self = self else { return }
+                self.evaluateAutoPause()
+                self.syncAllDesktopWindows()
+                let rotKey = "\(s.rotationEnabled)|\(s.rotationIntervalMinutes)|\(s.rotationScope.rawValue)|\(s.rotationShuffle)"
+                if rotKey != self.lastRotationKey {
+                    self.lastRotationKey = rotKey
+                    self.rebuildRotationTimer()
+                }
             }
             .store(in: &cancellables)
 
@@ -468,7 +474,8 @@ final class WallpaperEngine: ObservableObject {
 
     private static func isAnotherAppTrulyFullscreen() -> Bool {
         let myPID = ProcessInfo.processInfo.processIdentifier
-        guard let mainFrame = NSScreen.main?.frame else { return false }
+        let screenFrames = NSScreen.screens.map { $0.frame }
+        guard !screenFrames.isEmpty else { return false }
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let windowList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
             return false
@@ -487,10 +494,15 @@ final class WallpaperEngine: ObservableObject {
             if owner == "Window Server" || owner == "Dock" || owner == "Finder" {
                 continue
             }
-            // Only match true OS fullscreen windows covering the entire screen frame
-            // (including the menu bar region), never normal desktop windows sitting behind KinetiDesk.
-            if x <= 2 && y <= 2 && w >= mainFrame.width - 2 && h >= mainFrame.height - 2 {
-                return true
+            let winRect = CGRect(x: x, y: y, width: w, height: h)
+            // Match true OS fullscreen windows covering any connected monitor.
+            for frame in screenFrames {
+                if abs(winRect.minX - frame.minX) <= 2 &&
+                   abs(winRect.minY - frame.minY) <= 2 &&
+                   winRect.width >= frame.width - 2 &&
+                   winRect.height >= frame.height - 2 {
+                    return true
+                }
             }
         }
         return false

@@ -65,11 +65,11 @@ struct InspectorView: View {
         backdropColor = Color(hex: item.adjustments.backdropHex)
     }
 
-    private func itemBinding(at idx: Int) -> Binding<WallpaperItem> {
+    private func itemBinding(for id: UUID, fallback: WallpaperItem) -> Binding<WallpaperItem> {
         Binding(
-            get: { store.items[min(idx, store.items.count - 1)] },
+            get: { store.items.first(where: { $0.id == id }) ?? fallback },
             set: { updated in
-                guard idx < store.items.count else { return }
+                guard let idx = store.items.firstIndex(where: { $0.id == id }) else { return }
                 store.items[idx] = updated
                 store.saveLibrary()
                 if store.settings.autoApplyChanges &&
@@ -82,7 +82,7 @@ struct InspectorView: View {
 
     @ViewBuilder
     private func inspectorContent(for item: WallpaperItem, index: Int) -> some View {
-        let binding = itemBinding(at: index)
+        let binding = itemBinding(for: item.id, fallback: item)
         let isActive = engine.activeWallpaper(for: selectedDisplayKey)?.id == item.id
 
         VStack(spacing: 0) {
@@ -146,8 +146,12 @@ struct InspectorView: View {
                         Image(systemName: item.isFavorite ? "heart.fill" : "heart")
                             .font(.system(size: 14))
                             .foregroundColor(item.isFavorite ? Color(hex: "#FF5E99") : DWTheme.textSecondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .help(item.isFavorite ? "Remove from Favorites" : "Add to Favorites")
+                    .accessibilityLabel(item.isFavorite ? "Remove from Favorites" : "Add to Favorites")
                 }
 
                 // Apply Buttons
@@ -209,8 +213,9 @@ struct InspectorView: View {
                     .fixedSize()
                     .padding(.horizontal, 6)
                     .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+                    .background(RoundedRectangle(cornerRadius: 8).fill((DWTheme.current.isLight ? Color.black : Color.white).opacity(0.06)))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(DWTheme.borderStrong, lineWidth: 0.8))
+                    .accessibilityLabel("More actions for \(item.title)")
                 }
 
                 // Segmented Inspector Tabs
@@ -231,10 +236,13 @@ struct InspectorView: View {
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .stroke(isSel ? DWTheme.accent.opacity(0.4) : Color.clear, lineWidth: 0.8)
+                                        .stroke(isSel ? DWTheme.accent.opacity(store.settings.highContrast ? 0.8 : 0.4) : Color.clear, lineWidth: store.settings.highContrast ? 1.4 : 0.8)
                                 )
+                                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("\(tab.label) tab")
+                        .accessibilityAddTraits(isSel ? .isSelected : [])
                     }
                 }
                 .padding(3)
@@ -548,7 +556,7 @@ struct InspectorView: View {
                 TextField("https://example.com", text: $draftURL)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundColor(.white)
+                    .foregroundColor(DWTheme.textPrimary)
                     .padding(8)
                     .background(RoundedRectangle(cornerRadius: 7).fill(DWTheme.bgCard))
                     .overlay(RoundedRectangle(cornerRadius: 7).stroke(DWTheme.borderStrong, lineWidth: 0.8))

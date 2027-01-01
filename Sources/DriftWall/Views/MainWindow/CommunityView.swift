@@ -217,7 +217,7 @@ struct CommunityView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                         .lineLimit(1)
                     Text("by \(item.author)")
                         .font(.system(size: 10.5))

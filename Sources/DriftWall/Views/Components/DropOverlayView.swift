@@ -16,7 +16,7 @@ struct DropOverlayView: View {
                 }
                 Text("Drop GIF or HTML to Import")
                     .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundColor(DWTheme.textPrimary)
                 Text("Local animated GIFs and interactive HTML5 pages will be added to your library")
                     .font(.system(size: 13))
                     .foregroundColor(DWTheme.textSecondary)

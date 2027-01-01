@@ -54,6 +54,9 @@ struct SidebarWidgetDock: View {
     @Binding var showingSettings: Bool
     @State private var showingCustomizer = false
 
+    private var tileHeight: CGFloat { store.settings.largerControls ? 32 : 28 }
+    private var iconWidth: CGFloat { store.settings.largerControls ? 34 : 30 }
+
     var body: some View {
         HStack(alignment: .bottom, spacing: 6) {
             WidgetFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
@@ -96,7 +99,7 @@ struct SidebarWidgetDock: View {
                     Image(systemName: "plus")
                         .font(.system(size: 10.5, weight: .bold))
                         .foregroundColor(DWTheme.textMuted)
-                        .frame(width: 24, height: 28)
+                        .frame(width: store.settings.largerControls ? 28 : 24, height: tileHeight)
                         .background(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill((DWTheme.current.isLight ? Color.black : Color.white).opacity(0.04))
@@ -105,9 +108,11 @@ struct SidebarWidgetDock: View {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .strokeBorder(DWTheme.borderStrong, style: StrokeStyle(lineWidth: 0.8, dash: [3, 2]))
                         )
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help("Customize sidebar widgets")
+                .accessibilityLabel("Customize sidebar widgets")
                 .popover(isPresented: $showingCustomizer, arrowEdge: .top) {
                     SidebarWidgetCustomizerPopover(store: store)
                 }
@@ -121,18 +126,20 @@ struct SidebarWidgetDock: View {
                 Image(systemName: "gearshape.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(DWTheme.textPrimary)
-                    .frame(width: 30, height: 28)
+                    .frame(width: iconWidth, height: tileHeight)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill((DWTheme.current.isLight ? Color.black : Color.white).opacity(0.06))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .stroke(DWTheme.borderStrong, lineWidth: 0.8)
+                            .stroke(DWTheme.borderStrong, lineWidth: store.settings.highContrast ? 1.4 : 0.8)
                     )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)
             .help("Settings")
+            .accessibilityLabel("Open Settings")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -198,13 +205,15 @@ struct SidebarWidgetDock: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(
-                        isHighlighted ? DWTheme.accent.opacity(0.45) : DWTheme.borderStrong,
-                        lineWidth: 0.8
+                        isHighlighted ? DWTheme.accent.opacity(store.settings.highContrast ? 0.85 : 0.45) : DWTheme.borderStrong,
+                        lineWidth: store.settings.highContrast ? 1.4 : 0.8
                     )
             )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .help(tooltip(for: widget))
+        .accessibilityLabel(tooltip(for: widget))
     }
 
     private func iconName(for widget: SidebarWidgetID) -> String {
@@ -315,6 +324,9 @@ struct SidebarWidgetDock: View {
 struct SidebarWidgetCustomizerPopover: View {
     @ObservedObject var store: WallpaperStore
 
+    private var tileHeight: CGFloat { store.settings.largerControls ? 32 : 28 }
+    private var iconWidth: CGFloat { store.settings.largerControls ? 34 : 30 }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -349,6 +361,9 @@ struct SidebarWidgetCustomizerPopover: View {
 struct SidebarWidgetEditorList: View {
     @ObservedObject var store: WallpaperStore
 
+    private var tileHeight: CGFloat { store.settings.largerControls ? 32 : 28 }
+    private var iconWidth: CGFloat { store.settings.largerControls ? 34 : 30 }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !store.settings.sidebarWidgets.isEmpty {
@@ -371,31 +386,42 @@ struct SidebarWidgetEditorList: View {
                             store.moveSidebarWidget(widget, offset: -1)
                         } label: {
                             Image(systemName: "chevron.up")
-                                .font(.system(size: 9.5, weight: .bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .foregroundColor(idx > 0 ? DWTheme.textSecondary : DWTheme.textMuted.opacity(0.35))
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .disabled(idx == 0)
+                        .help("Move \(widget.title) up")
+                        .accessibilityLabel("Move \(widget.title) up")
 
                         Button {
                             store.moveSidebarWidget(widget, offset: 1)
                         } label: {
                             Image(systemName: "chevron.down")
-                                .font(.system(size: 9.5, weight: .bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .foregroundColor(idx < store.settings.sidebarWidgets.count - 1 ? DWTheme.textSecondary : DWTheme.textMuted.opacity(0.35))
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .disabled(idx == store.settings.sidebarWidgets.count - 1)
+                        .help("Move \(widget.title) down")
+                        .accessibilityLabel("Move \(widget.title) down")
 
                         Button {
                             store.toggleSidebarWidget(widget)
                         } label: {
                             Image(systemName: "minus.circle.fill")
-                                .font(.system(size: 12))
-                                .foregroundColor(DWTheme.danger.opacity(0.85))
+                                .font(.system(size: 13))
+                                .foregroundColor(DWTheme.danger.opacity(0.9))
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help("Remove from dock")
+                        .help("Remove \(widget.title) from dock")
+                        .accessibilityLabel("Remove \(widget.title) from dock")
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
@@ -431,11 +457,14 @@ struct SidebarWidgetEditorList: View {
                             store.toggleSidebarWidget(widget)
                         } label: {
                             Image(systemName: "plus.circle.fill")
-                                .font(.system(size: 12.5))
+                                .font(.system(size: 13))
                                 .foregroundColor(DWTheme.accent)
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .help("Add to dock")
+                        .help("Add \(widget.title) to dock")
+                        .accessibilityLabel("Add \(widget.title) to dock")
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4.5)

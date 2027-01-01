@@ -71,7 +71,7 @@ struct DesignStudioView: View {
                             }
                             Text("Drop images here or click Add Images")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(.white)
+                                .foregroundColor(DWTheme.textPrimary)
                             Text("Supports PNG, JPG, HEIC, WebP • 1 image for motion effects or multiple for a cross-fade loop")
                                 .font(.system(size: 11.5))
                                 .foregroundColor(DWTheme.textSecondary)
@@ -349,6 +349,12 @@ struct DesignStudioView: View {
             previewTimer?.invalidate()
             previewTimer = nil
         }
+        .onChange(of: isStudioVisible) { _, _ in
+            startPreviewLoop()
+        }
+        .onChange(of: store.settings.reduceMotion) { _, _ in
+            startPreviewLoop()
+        }
     }
 
     private func studioField(label: String, placeholder: String, text: Binding<String>) -> some View {
@@ -359,7 +365,7 @@ struct DesignStudioView: View {
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
-                .foregroundColor(.white)
+                .foregroundColor(DWTheme.textPrimary)
                 .padding(7)
                 .background(RoundedRectangle(cornerRadius: 7).fill(DWTheme.bgCard))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(DWTheme.border, lineWidth: 0.8))
@@ -427,8 +433,9 @@ struct DesignStudioView: View {
 
     private func startPreviewLoop() {
         previewTimer?.invalidate()
+        guard isStudioVisible, !store.settings.reduceMotion else { return }
         let timer = Timer(timeInterval: 1.0 / 12.0, repeats: true) { [self] _ in
-            guard isStudioVisible, !loadedCGImages.isEmpty, !isExporting else { return }
+            guard !loadedCGImages.isEmpty, !isExporting else { return }
             let step = (1.0 / 12.0) / max(1.5, config.durationSeconds)
             previewProgress = (previewProgress + step).truncatingRemainder(dividingBy: 1.0)
             renderPreviewFrame()

@@ -19,7 +19,7 @@ struct UpdateSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(updateManager.availableUpdate.map { "KinetiDesk v\($0.version) Available" } ?? "Software Update")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                     Text("Installed version: v\(updateManager.currentVersion)")
                         .font(.system(size: 11.5))
                         .foregroundColor(DWTheme.textSecondary)
@@ -138,6 +138,6 @@ struct UpdateSheet: View {
         .padding(22)
         .frame(width: 500)
         .background(DWTheme.bgPanel)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(DWTheme.current.isLight ? .light : .dark)
     }
 }

@@ -70,11 +70,14 @@ struct DWSliderRow: View {
                         onChange?()
                     } label: {
                         Image(systemName: "arrow.counterclockwise")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundColor(DWTheme.textMuted)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Reset \(title)")
+                    .accessibilityLabel("Reset \(title)")
                 }
             }
             Slider(value: $value, in: range) { _ in
@@ -110,6 +113,8 @@ struct DWToggleRow: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .tint(DWTheme.accent)
+                .accessibilityLabel(title)
+                .accessibilityHint(subtitle ?? "")
         }
     }
 }
@@ -125,7 +130,7 @@ struct DWBadge: View {
             .tracking(0.5)
             .padding(.horizontal, 6)
             .padding(.vertical, 2.5)
-            .foregroundColor(solid ? Color.black.opacity(0.9) : color)
+            .foregroundColor(solid ? Color(hex: CustomThemePalette.wcagAccentInk(for: DWTheme.current.accentHex)) : color)
             .background(
                 Capsule()
                     .fill(solid ? color : color.opacity(0.18))
@@ -152,6 +157,7 @@ struct DWPrimaryButtonStyle: ButtonStyle {
                     .opacity(configuration.isPressed ? 0.82 : 1.0)
             )
             .shadow(color: DWTheme.accent.opacity(0.28), radius: configuration.isPressed ? 2 : 8, y: 2)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -175,6 +181,7 @@ struct DWSecondaryButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(DWTheme.borderStrong, lineWidth: 0.8)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

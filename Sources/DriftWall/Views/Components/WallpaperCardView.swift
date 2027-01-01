@@ -109,6 +109,7 @@ struct WallpaperCardView: View {
     var themePalette: AppThemePalette? = nil
     let isSelected: Bool
     let isActive: Bool
+    var reduceMotion: Bool = false
     let onSelect: () -> Void
     let onApply: () -> Void
     let onApplyAll: () -> Void
@@ -117,7 +118,9 @@ struct WallpaperCardView: View {
     let onRevealInFinder: () -> Void
     let onDelete: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var osReduceMotion
     @State private var isHovered = false
+    private var shouldReduceMotion: Bool { reduceMotion || osReduceMotion }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -218,11 +221,14 @@ struct WallpaperCardView: View {
                     onToggleFavorite()
                 } label: {
                     Image(systemName: item.isFavorite ? "heart.fill" : "heart")
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13))
                         .foregroundColor(item.isFavorite ? Color(hex: "#FF5E99") : DWTheme.textMuted)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(item.isFavorite ? "Remove from Favorites" : "Add to Favorites")
+                .accessibilityLabel(item.isFavorite ? "Unfavorite \(item.title)" : "Favorite \(item.title)")
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
@@ -241,9 +247,14 @@ struct WallpaperCardView: View {
                 .stroke(Color.white.opacity(isHovered ? 0.08 : 0.0), lineWidth: 0.6)
                 .allowsHitTesting(false)
         )
-        .scaleEffect(isHovered ? 1.012 : 1.0)
-        .animation(.easeOut(duration: 0.14), value: isHovered)
-        .animation(.easeOut(duration: 0.14), value: isSelected)
+        .scaleEffect(!shouldReduceMotion && isHovered ? 1.012 : 1.0)
+        .animation(shouldReduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
+        .animation(shouldReduceMotion ? nil : .easeOut(duration: 0.14), value: isSelected)
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.title), \(item.kind.label)\(isActive ? ", active wallpaper" : "")")
+        .accessibilityHint("Click to inspect, double-click to apply as wallpaper")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .onHover { hovering in
             isHovered = hovering
         }

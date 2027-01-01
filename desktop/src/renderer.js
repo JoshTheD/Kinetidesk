@@ -1,4 +1,4 @@
-let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.1' };
+let state = { items: [], settings: {}, displays: [], isPaused: false, version: '1.3.2' };
 let section = 'library';
 let filter = 'all';
 let selectedId = null;
@@ -40,9 +40,25 @@ function selectedItem() {
   return state.items.find(i => i.id === selectedId) || null;
 }
 
+function wcagAccentInk(hex) {
+  const clean = String(hex || '#00D4FF').replace(/[^0-9a-f]/gi, '');
+  const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean.padEnd(6, '0');
+  const num = parseInt(full.slice(0, 6), 16);
+  const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  const lum = 0.2126 * lin((num >> 16) & 255) + 0.7152 * lin((num >> 8) & 255) + 0.0722 * lin(num & 255);
+  const whiteC = 1.05 / (lum + 0.05);
+  const darkL = 0.0063; // #11131A linearized luminance
+  const darkC = (Math.max(lum, darkL) + 0.05) / (Math.min(lum, darkL) + 0.05);
+  return darkC >= whiteC ? '#11131A' : '#FFFFFF';
+}
+
 function applyActiveTheme() {
   const s = state.settings || {};
   const root = document.documentElement;
+  root.classList.toggle('a11y-reduce-motion', Boolean(s.reduceMotion));
+  root.classList.toggle('a11y-high-contrast', Boolean(s.highContrast));
+  root.classList.toggle('a11y-large-controls', Boolean(s.largerControls));
+  root.style.setProperty('--ui-scale', String(s.uiScale || 1));
   const custom = s.selectedCustomThemeID && Array.isArray(s.customThemes)
     ? s.customThemes.find(t => t.id === s.selectedCustomThemeID)
     : null;
@@ -51,7 +67,7 @@ function applyActiveTheme() {
     const vars = {
       '--bg': custom.bg, '--panel': custom.panel, '--card': custom.card, '--elev': custom.elevated,
       '--accent': custom.accent, '--accent2': custom.accent2, '--text': custom.text, '--muted': custom.muted,
-      '--accent-ink': custom.isLight ? '#FFFFFF' : '#11131A'
+      '--accent-ink': wcagAccentInk(custom.accent)
     };
     for (const [k, v] of Object.entries(vars)) if (v) root.style.setProperty(k, v);
   } else {
@@ -67,7 +83,7 @@ function renderAll() {
 
   // Theme & Status
   applyActiveTheme();
-  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.1'}`;
+  if ($('brand-version')) $('brand-version').textContent = `v${state.version || '1.3.2'}`;
   $('status-dot').className = 'dot' + (state.isPaused ? ' paused' : '');
   $('status-text').textContent = state.isPaused ? 'Paused' : 'Live on Desktop';
   renderSidebarWidgets();
@@ -102,8 +118,10 @@ function renderDisplays() {
   const allKey = 'ALL';
   const mk = (key, label) => {
     const b = document.createElement('button');
-    b.className = 'nav-item sub' + ((state.settings.lastSelectedDisplayKey || 'ALL') === key ? ' active' : '');
-    b.innerHTML = `<span>${label}</span>`;
+    const isSel = (state.settings.lastSelectedDisplayKey || 'ALL') === key;
+    b.className = 'nav-item sub' + (isSel ? ' active' : '');
+    b.setAttribute('aria-pressed', String(isSel));
+    b.innerHTML = `<span>${escapeHTML(label)}</span>`;
     b.onclick = () => {
       state.settings.lastSelectedDisplayKey = key;
       if (key !== 'ALL') state.settings.mirrorAllDisplays = false;
@@ -170,10 +188,18 @@ function renderGallery(active) {
     const isSel = selectedId === item.id;
     const card = document.createElement('div');
     card.className = `card${isSel ? ' selected' : ''}${isAct ? ' active' : ''}`;
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.setAttribute('aria-pressed', String(isSel));
+    card.setAttribute('aria-label', `${item.title}, ${item.kind.toUpperCase()}${isAct ? ', active' : ''}`);
+    card.onkeydown = (e) => {
+      if (e.key === 'Enter') { selectedId = item.id; window.driftwall.applyWallpaper(item.id, state.settings.lastSelectedDisplayKey || 'ALL'); showToast('Wallpaper applied!'); }
+      else if (e.key === ' ') { e.preventDefault(); selectedId = item.id; renderAll(); }
+    };
     const thumbURL = presetThumbURL(item);
     const thumb = thumbURL
-      ? `<img src="${thumbURL}" alt="">`
-      : `<div style="text-align:center;color:rgba(255,255,255,0.62);font-size:11px;padding:12px">🌐<br>${escapeHTML(item.isBundledPreset ? 'Live Shader Preset' : item.title)}</div>`;
+      ? `<img src="${escapeHTML(thumbURL)}" alt="">`
+      : `<div class="web-ph" style="text-align:center;color:var(--muted);font-size:11px;padding:12px">🌐<br>${escapeHTML(item.isBundledPreset ? 'Live Shader Preset' : item.title)}</div>`;
     card.innerHTML = `
       <div class="card-thumb">
         ${thumb}
@@ -880,6 +906,17 @@ function bindUI() {
     <label class="field-row"><span>Keep Running in System Tray</span><input type="checkbox" id="s-tray" ${state.settings.keepRunningInTray !== false ? 'checked' : ''}></label>
     <label class="field-row"><span>Pause on Battery</span><input type="checkbox" id="s-bat" ${state.settings.pauseOnBattery ? 'checked' : ''}></label>
     <label class="field-row"><span>Auto-Check Updates</span><input type="checkbox" id="s-upd" ${state.settings.autoCheckUpdates !== false ? 'checked' : ''}></label>
+    <div class="sec-title">Accessibility</div>
+    <label class="field-row"><span>Reduce Motion</span><input type="checkbox" id="s-reduce-motion" ${state.settings.reduceMotion ? 'checked' : ''}></label>
+    <label class="field-row"><span>High Contrast Borders</span><input type="checkbox" id="s-high-contrast" ${state.settings.highContrast ? 'checked' : ''}></label>
+    <label class="field-row"><span>Larger Controls</span><input type="checkbox" id="s-larger-controls" ${state.settings.largerControls ? 'checked' : ''}></label>
+    <label class="field">UI Text Scale
+      <select id="s-ui-scale">
+        <option value="1" ${(Number(state.settings.uiScale || 1) === 1) ? 'selected' : ''}>Default (100%)</option>
+        <option value="1.15" ${(Math.abs(Number(state.settings.uiScale || 1) - 1.15) < 0.02) ? 'selected' : ''}>Large (115%)</option>
+        <option value="1.3" ${(Math.abs(Number(state.settings.uiScale || 1) - 1.3) < 0.02) ? 'selected' : ''}>Extra Large (130%)</option>
+      </select>
+    </label>
     <label class="field">Community Catalog URL<input id="s-comm" value="${escapeHTML(state.settings.communityCatalogURL || '')}"></label>
     <div class="row">
       <button class="btn secondary" id="s-check-upd">Check Updates</button>
@@ -905,7 +942,7 @@ function bindUI() {
           const vars = {
             '--bg': custom.bg, '--panel': custom.panel, '--card': custom.card, '--elev': custom.elevated,
             '--accent': custom.accent, '--accent2': custom.accent2, '--text': custom.text, '--muted': custom.muted,
-            '--accent-ink': custom.isLight ? '#FFFFFF' : '#11131A'
+            '--accent-ink': wcagAccentInk(custom.accent)
           };
           for (const [k, v] of Object.entries(vars)) if (v) root.style.setProperty(k, v);
         }
@@ -953,6 +990,10 @@ function bindUI() {
         keepRunningInTray: $('s-tray').checked,
         pauseOnBattery: $('s-bat').checked,
         autoCheckUpdates: $('s-upd').checked,
+        reduceMotion: $('s-reduce-motion').checked,
+        highContrast: $('s-high-contrast').checked,
+        largerControls: $('s-larger-controls').checked,
+        uiScale: Number($('s-ui-scale').value) || 1,
         communityCatalogURL: $('s-comm').value.trim()
       });
       close();
@@ -969,6 +1010,12 @@ function bindUI() {
   $('insp-apply').onclick = () => { if (selectedId) { window.driftwall.applyWallpaper(selectedId, state.settings.lastSelectedDisplayKey || 'ALL'); showToast('Wallpaper applied!'); } };
   $('insp-delete').onclick = () => { if (selectedId) { const id = selectedId; selectedId = null; window.driftwall.deleteItem(id); } };
   $('modal-backdrop').onclick = (e) => { if (e.target.id === 'modal-backdrop') $('modal-backdrop').classList.add('hidden'); };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('modal-backdrop').classList.contains('hidden')) {
+      applyActiveTheme();
+      $('modal-backdrop').classList.add('hidden');
+    }
+  });
 
   window.driftwall.onStateChanged((s) => { state = s; renderAll(); });
   window.driftwall.onUpdateAvailable((info) => {

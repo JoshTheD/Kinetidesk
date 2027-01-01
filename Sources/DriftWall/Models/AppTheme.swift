@@ -55,7 +55,7 @@ struct CustomThemePalette: Identifiable, Codable, Equatable, Hashable {
     var textMutedHex: String
 
     func toAppThemePalette() -> AppThemePalette {
-        let accentInk = Self.luminance(hex: accentHex) > 0.56 ? "#11131A" : "#FFFFFF"
+        let accentInk = Self.wcagAccentInk(for: accentHex)
         return AppThemePalette(
             id: nil,
             customID: id,
@@ -197,7 +197,25 @@ struct CustomThemePalette: Identifiable, Codable, Equatable, Hashable {
 
     static func luminance(hex: String) -> Double {
         let (r, g, b) = rgb(hex: hex)
-        return 0.299 * r + 0.587 * g + 0.114 * b
+        func linearize(_ c: Double) -> Double {
+            c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
+    }
+
+    /// Returns whichever ink color (#FFFFFF or #11131A) has higher WCAG contrast ratio against `hex`.
+    static func wcagAccentInk(for hex: String) -> String {
+        let bgL = luminance(hex: hex)
+        let whiteContrast = (1.05) / (bgL + 0.05)
+        let darkL = luminance(hex: "#11131A")
+        let darkContrast = (max(bgL, darkL) + 0.05) / (min(bgL, darkL) + 0.05)
+        return darkContrast >= whiteContrast ? "#11131A" : "#FFFFFF"
+    }
+
+    static func contrastRatio(fgHex: String, bgHex: String) -> Double {
+        let l1 = luminance(hex: fgHex)
+        let l2 = luminance(hex: bgHex)
+        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
     }
 
     static func shiftHex(_ hex: String, by amount: Double) -> String {
@@ -319,7 +337,7 @@ struct AppThemePalette: Equatable, Hashable {
                 bgCanvasHex: "#0B0E14", bgPanelHex: "#111620", bgCardHex: "#151B27", bgElevatedHex: "#1A2231",
                 accentHex: "#00D4FF", accentSecondaryHex: "#6D5DFF", accentInkHex: "#041019",
                 successHex: "#28E09B", warningHex: "#FFB84D", dangerHex: "#FF5C75",
-                textPrimaryHex: "#F0F4FF", textSecondaryHex: "#95A2B8", textMutedHex: "#66748B",
+                textPrimaryHex: "#F0F4FF", textSecondaryHex: "#9DAAC0", textMutedHex: "#8794AB",
                 borderAlpha: 0.08, borderStrongAlpha: 0.16
             )
 
@@ -329,7 +347,7 @@ struct AppThemePalette: Equatable, Hashable {
                 bgCanvasHex: "#11111B", bgPanelHex: "#181825", bgCardHex: "#1E1E2E", bgElevatedHex: "#313244",
                 accentHex: "#CBA6F7", accentSecondaryHex: "#89DCEB", accentInkHex: "#11111B",
                 successHex: "#A6E3A1", warningHex: "#F9E2AF", dangerHex: "#F38BA8",
-                textPrimaryHex: "#CDD6F4", textSecondaryHex: "#A6ADC8", textMutedHex: "#7F849C",
+                textPrimaryHex: "#CDD6F4", textSecondaryHex: "#BAC2DE", textMutedHex: "#9399B2",
                 borderAlpha: 0.09, borderStrongAlpha: 0.18
             )
 
@@ -359,8 +377,8 @@ struct AppThemePalette: Equatable, Hashable {
                 bgCanvasHex: "#EFF1F5", bgPanelHex: "#E6E9EF", bgCardHex: "#DCE0E8", bgElevatedHex: "#CCD0DA",
                 accentHex: "#8839EF", accentSecondaryHex: "#1E66F5", accentInkHex: "#FFFFFF",
                 successHex: "#40A02B", warningHex: "#DF8E1D", dangerHex: "#D20F39",
-                textPrimaryHex: "#4C4F69", textSecondaryHex: "#5C5F77", textMutedHex: "#6C6F85",
-                borderAlpha: 0.10, borderStrongAlpha: 0.20
+                textPrimaryHex: "#4C4F69", textSecondaryHex: "#4C4F69", textMutedHex: "#5C5F77",
+                borderAlpha: 0.12, borderStrongAlpha: 0.22
             )
 
         case .gruvboxDark:

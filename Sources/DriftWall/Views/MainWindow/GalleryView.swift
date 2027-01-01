@@ -38,8 +38,12 @@ struct GalleryView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.system(size: 11.5))
                                 .foregroundColor(DWTheme.textMuted)
+                                .frame(width: 22, height: 22)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .help("Clear search")
+                        .accessibilityLabel("Clear search")
                     }
                 }
                 .padding(.horizontal, 10)
@@ -159,6 +163,7 @@ struct GalleryView: View {
                                         themePalette: appliedPalette,
                                         isSelected: selectedID == item.id,
                                         isActive: activeForDisplay,
+                                        reduceMotion: store.settings.reduceMotion,
                                         onSelect: {
                                             selectedID = item.id
                                             if !showingInspector {
@@ -346,10 +351,12 @@ struct GalleryView: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .stroke(DWTheme.border, lineWidth: 0.8)
+                    .stroke(DWTheme.border, lineWidth: store.settings.highContrast ? 1.2 : 0.8)
             )
+            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(title): \(subtitle)")
     }
 
     private var emptyStateView: some View {

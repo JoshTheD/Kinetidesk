@@ -36,8 +36,12 @@ struct SettingsSheet: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 18))
                         .foregroundColor(DWTheme.textMuted)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help("Close Settings")
+                .accessibilityLabel("Close Settings")
             }
 
             ScrollView {
@@ -135,6 +139,30 @@ struct SettingsSheet: View {
                                 }
                             }
                         }
+                    }
+
+                    settingsCard {
+                        DWSectionHeader(title: "Accessibility", icon: "accessibility")
+                        DWToggleRow(
+                            title: "Reduce Motion",
+                            subtitle: "Disable UI hover zoom and smooth transitions across the studio",
+                            isOn: binding(\.reduceMotion)
+                        )
+                        DWToggleRow(
+                            title: "High Contrast Borders",
+                            subtitle: "Strengthen active outlines and control edges for readability",
+                            isOn: binding(\.highContrast)
+                        )
+                        DWToggleRow(
+                            title: "Larger Controls",
+                            subtitle: "Increase click target padding for sidebar rows and quick widgets",
+                            isOn: binding(\.largerControls)
+                        )
+                        DWToggleRow(
+                            title: "Show Keyboard Focus Rings",
+                            subtitle: "Keep clear outlines visible when navigating by keyboard",
+                            isOn: binding(\.showFocusRings)
+                        )
                     }
 
                     settingsCard {
@@ -379,8 +407,12 @@ struct SettingsSheet: View {
                             .foregroundColor(DWTheme.accent)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("\(pal.name), \(pal.isLight ? "light" : "dark") theme")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
 
             if let cid = customID,
                let customObj = store.settings.customThemes.first(where: { $0.id == cid }) {
@@ -390,9 +422,12 @@ struct SettingsSheet: View {
                     Image(systemName: "square.and.arrow.up")
                         .font(.system(size: 11))
                         .foregroundColor(DWTheme.textMuted)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Export palette JSON")
+                .accessibilityLabel("Export \(pal.name) JSON")
 
                 Button {
                     store.deleteCustomTheme(cid)
@@ -400,9 +435,12 @@ struct SettingsSheet: View {
                     Image(systemName: "trash")
                         .font(.system(size: 11))
                         .foregroundColor(DWTheme.danger.opacity(0.85))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Delete custom palette")
+                .accessibilityLabel("Delete \(pal.name) palette")
             }
         }
         .padding(.horizontal, 10)

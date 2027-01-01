@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, screen, Tray, Menu, shell, powerMonitor, nativeImage } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
@@ -100,6 +101,10 @@ function defaultSettings() {
     customThemes: [],
     syncPresetsToTheme: true,
     sidebarWidgets: ['playPause', 'mute'],
+    reduceMotion: false,
+    highContrast: false,
+    largerControls: false,
+    uiScale: 1.0,
     activeWallpaperByDisplay: {},
     lastSelectedDisplayKey: ALL_DISPLAYS_KEY
   };
@@ -176,12 +181,12 @@ function resolveItemURL(item) {
   if (!item) return null;
   if (item.isBundledPreset) {
     const p = path.join(presetsDir(), item.source);
-    return fs.existsSync(p) ? `file://${p.replace(/\\/g, '/')}` : null;
+    return fs.existsSync(p) ? pathToFileURL(p).href : null;
   }
   if (item.isLocalFile) {
     const p = path.join(mediaDir(), item.source);
-    if (fs.existsSync(p)) return `file://${p.replace(/\\/g, '/')}`;
-    return fs.existsSync(item.source) ? `file://${item.source.replace(/\\/g, '/')}` : null;
+    if (fs.existsSync(p)) return pathToFileURL(p).href;
+    return fs.existsSync(item.source) ? pathToFileURL(item.source).href : null;
   }
   return normalizeURL(item.source);
 }
@@ -189,7 +194,8 @@ function resolveItemURL(item) {
 function normalizeURL(raw) {
   const s = String(raw || '').trim();
   if (!s) return null;
-  if (s.includes('://')) return s;
+  if (s.startsWith('http://') || s.startsWith('https://')) return s;
+  if (s.includes('://')) return null; // Reject unsafe schemes like javascript:, data:, file:
   return `https://${s}`;
 }
 
@@ -719,6 +725,12 @@ ipcMain.handle('dw:delete-item', (_e, id) => {
     try { fs.unlinkSync(path.join(mediaDir(), item.source)); } catch {}
   }
   items.splice(idx, 1);
+  // Remove dangling activeWallpaperByDisplay entries pointing to deleted item
+  let settingsChanged = false;
+  for (const [k, v] of Object.entries(settings.activeWallpaperByDisplay || {})) {
+    if (v === id) { delete settings.activeWallpaperByDisplay[k]; settingsChanged = true; }
+  }
+  if (settingsChanged) persistSettings();
   persistItems();
   broadcastState();
   return true;
@@ -762,8 +774,14 @@ ipcMain.handle('dw:reveal-item', (_e, id) => {
   return false;
 });
 ipcMain.handle('dw:open-external', (_e, url) => {
-  if (url) shell.openExternal(url);
-  return true;
+  try {
+    const parsed = new URL(String(url || ''));
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      shell.openExternal(parsed.href);
+      return true;
+    }
+  } catch {}
+  return false;
 });
 ipcMain.handle('dw:community-fetch', async () => {
   try {

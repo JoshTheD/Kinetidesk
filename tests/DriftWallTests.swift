@@ -577,6 +577,27 @@ private func runNewFeatureTests() {
     let wEmpty = WallpaperStore(baseDirectoryURL: widgetStoreDir, seedPresets: false)
     check("Intentionally empty sidebar widget config persists",
           wEmpty.settings.sidebarWidgets.isEmpty)
+
+    // WCAG contrast & accessibility settings persistence
+    check("WCAG accentInk chooses dark ink for bright cyan (#00D4FF)",
+          CustomThemePalette.wcagAccentInk(for: "#00D4FF") == "#11131A")
+    check("WCAG accentInk chooses white ink for deep violet (#8839EF)",
+          CustomThemePalette.wcagAccentInk(for: "#8839EF") == "#FFFFFF")
+
+    let a11yDir = makeTempDir("A11y")
+    defer { try? FileManager.default.removeItem(at: a11yDir) }
+    let a11yStore = WallpaperStore(baseDirectoryURL: a11yDir, seedPresets: false)
+    a11yStore.settings.reduceMotion = true
+    a11yStore.settings.highContrast = true
+    a11yStore.settings.largerControls = true
+    a11yStore.settings.showFocusRings = false
+    a11yStore.saveSettings()
+    let a11yReloaded = WallpaperStore(baseDirectoryURL: a11yDir, seedPresets: false)
+    check("Accessibility settings persist across reloads/updates",
+          a11yReloaded.settings.reduceMotion &&
+          a11yReloaded.settings.highContrast &&
+          a11yReloaded.settings.largerControls &&
+          !a11yReloaded.settings.showFocusRings)
 }
 
 @main

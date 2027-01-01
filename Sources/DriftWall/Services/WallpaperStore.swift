@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Combine
 
 @MainActor
@@ -282,14 +283,22 @@ final class WallpaperStore: ObservableObject {
             throw NSError(domain: "KinetiDesk", code: 400, userInfo: [NSLocalizedDescriptionKey: "Please enter a valid GIF URL."])
         }
         let (tempURL, response) = try await URLSession.shared.download(from: url)
+        defer { try? fileManager.removeItem(at: tempURL) }
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw NSError(domain: "KinetiDesk", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Server returned HTTP \(http.statusCode)."])
+        }
+        // Validate GIF magic bytes (GIF87a / GIF89a) so error pages aren't imported as broken wallpapers
+        if let handle = try? FileHandle(forReadingFrom: tempURL),
+           let header = try? handle.read(upToCount: 6),
+           let sig = String(data: header, encoding: .ascii),
+           !sig.hasPrefix("GIF8") {
+            try? handle.close()
+            throw NSError(domain: "KinetiDesk", code: 415, userInfo: [NSLocalizedDescriptionKey: "URL did not return a valid GIF file."])
         }
         let finalTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? url.deletingPathExtension().lastPathComponent
             : title
         let item = try importLocalGIF(from: tempURL, customTitle: finalTitle)
-        try? fileManager.removeItem(at: tempURL)
         return item
     }
 
@@ -469,11 +478,19 @@ final class WallpaperStore: ObservableObject {
         showToast(removed > 0 ? "Cleaned \(removed) unused file(s)" : "Media cache is already clean")
     }
 
+    private var toastToken: UUID = UUID()
+
     func showToast(_ message: String) {
+        let token = UUID()
+        toastToken = token
         statusBanner = message
+        NSAccessibility.post(element: NSApp.mainWindow as Any, notification: .announcementRequested, userInfo: [
+            .announcement: message,
+            .priority: NSAccessibilityPriorityLevel.medium.rawValue
+        ])
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 2_600_000_000)
-            if self.statusBanner == message {
+            if self.toastToken == token {
                 self.statusBanner = nil
             }
         }

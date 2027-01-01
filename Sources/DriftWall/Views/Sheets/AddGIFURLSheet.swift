@@ -19,7 +19,7 @@ struct AddGIFURLSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Import GIF from URL")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                     Text("Downloads and caches a direct .gif link for smooth offline playback.")
                         .font(.system(size: 11.5))
                         .foregroundColor(DWTheme.textSecondary)
@@ -44,7 +44,7 @@ struct AddGIFURLSheet: View {
                     TextField("https://example.com/animation.gif", text: $urlString)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13, design: .monospaced))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                         .padding(9)
                         .background(RoundedRectangle(cornerRadius: 8).fill(DWTheme.bgCard))
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(DWTheme.borderStrong, lineWidth: 1))
@@ -58,7 +58,7 @@ struct AddGIFURLSheet: View {
                     TextField("e.g. Rainy Neon Loop", text: $title)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                         .padding(9)
                         .background(RoundedRectangle(cornerRadius: 8).fill(DWTheme.bgCard))
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(DWTheme.border, lineWidth: 1))
@@ -98,7 +98,7 @@ struct AddGIFURLSheet: View {
         .padding(22)
         .frame(width: 470)
         .background(DWTheme.bgPanel)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(store.settings.activePalette.isLight ? .light : .dark)
     }
 
     private func download() {

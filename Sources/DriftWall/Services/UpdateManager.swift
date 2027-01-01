@@ -45,7 +45,7 @@ final class UpdateManager: ObservableObject {
     }
 
     var currentVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.3.1"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.3.2"
     }
 
     private func scheduleAutoChecks() {
@@ -340,7 +340,7 @@ final class UpdateManager: ObservableObject {
                 #!/bin/sh
                 LOG='\(Self.shellEscape(logURL.path))'
                 exec >>"$LOG" 2>&1
-                echo "=== KinetiDesk update to v\(version) at $(date) ==="
+                echo "=== KinetiDesk update to v\(Self.shellEscape(version)) at $(date) ==="
                 echo "Current bundle: \(Self.shellEscape(currentBundleURL.path)) (relocated=\(wasRelocated))"
 
                 PID=\(pid)
@@ -399,7 +399,7 @@ final class UpdateManager: ObservableObject {
                 // Fully detach child updater from KinetiDesk's stdio/process lifecycle so exit never kills it.
                 let launcher = Process()
                 launcher.executableURL = URL(fileURLWithPath: "/bin/sh")
-                launcher.arguments = ["-c", "/usr/bin/nohup /bin/sh \"\(scriptURL.path)\" </dev/null >/dev/null 2>&1 &"]
+                launcher.arguments = ["-c", "/usr/bin/nohup /bin/sh '\(Self.shellEscape(scriptURL.path))' </dev/null >/dev/null 2>&1 &"]
                 launcher.standardInput = FileHandle.nullDevice
                 launcher.standardOutput = FileHandle.nullDevice
                 launcher.standardError = FileHandle.nullDevice

@@ -36,7 +36,7 @@ struct PublishCommunitySheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Share to Community")
                         .font(.system(size: 18, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                     Text("Publish a GIF wallpaper so every KinetiDesk user receives it on sync.")
                         .font(.system(size: 11.5))
                         .foregroundColor(DWTheme.textSecondary)
@@ -107,7 +107,7 @@ struct PublishCommunitySheet: View {
                             SecureField("ghp_…", text: $githubToken)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 12, design: .monospaced))
-                                .foregroundColor(.white)
+                                .foregroundColor(DWTheme.textPrimary)
                                 .padding(8)
                                 .background(RoundedRectangle(cornerRadius: 7).fill(DWTheme.bgCard))
                                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(DWTheme.borderStrong, lineWidth: 0.8))
@@ -153,7 +153,7 @@ struct PublishCommunitySheet: View {
         .padding(22)
         .frame(width: 520)
         .background(DWTheme.bgPanel)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(store.settings.activePalette.isLight ? .light : .dark)
         .onAppear {
             let seed = initialItem ?? gifItems.first
             selectedItemID = seed?.id
@@ -171,7 +171,7 @@ struct PublishCommunitySheet: View {
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
-                .foregroundColor(.white)
+                .foregroundColor(DWTheme.textPrimary)
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 7).fill(DWTheme.bgCard))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(DWTheme.border, lineWidth: 0.8))

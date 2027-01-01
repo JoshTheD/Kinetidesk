@@ -158,7 +158,7 @@ struct ContentView: View {
                             .foregroundColor(DWTheme.success)
                         Text(toast)
                             .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundColor(.white)
+                            .foregroundColor(DWTheme.textPrimary)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 9)
@@ -179,8 +179,15 @@ struct ContentView: View {
         }
         .preferredColorScheme(store.settings.activePalette.isLight ? .light : .dark)
         .id(store.settings.activePalette.cacheKey)
-        .animation(.easeOut(duration: 0.18), value: store.statusBanner)
-        .animation(.easeOut(duration: 0.15), value: isDropTargeted)
+        .animation(store.settings.reduceMotion ? nil : .easeOut(duration: 0.18), value: store.statusBanner)
+        .animation(store.settings.reduceMotion ? nil : .easeOut(duration: 0.15), value: isDropTargeted)
+        .background(
+            Button("") { showingSettings = true }
+                .keyboardShortcut(",", modifiers: .command)
+                .opacity(0)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        )
         .onAppear {
             selectedDisplayKey = store.settings.lastSelectedDisplayKey
             if selectedID == nil {

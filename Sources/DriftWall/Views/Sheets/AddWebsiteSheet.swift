@@ -28,7 +28,7 @@ struct AddWebsiteSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Add Website Wallpaper")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                     Text("Display any live web page, clock, shader, or dashboard on your desktop.")
                         .font(.system(size: 11.5))
                         .foregroundColor(DWTheme.textSecondary)
@@ -53,7 +53,7 @@ struct AddWebsiteSheet: View {
                     TextField("https://example.com", text: $urlString)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13, design: .monospaced))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                         .padding(9)
                         .background(RoundedRectangle(cornerRadius: 8).fill(DWTheme.bgCard))
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(DWTheme.borderStrong, lineWidth: 1))
@@ -67,7 +67,7 @@ struct AddWebsiteSheet: View {
                     TextField("e.g. Live Weather Map", text: $title)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
-                        .foregroundColor(.white)
+                        .foregroundColor(DWTheme.textPrimary)
                         .padding(9)
                         .background(RoundedRectangle(cornerRadius: 8).fill(DWTheme.bgCard))
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(DWTheme.border, lineWidth: 1))
@@ -164,6 +164,6 @@ struct AddWebsiteSheet: View {
         .padding(22)
         .frame(width: 500)
         .background(DWTheme.bgPanel)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(store.settings.activePalette.isLight ? .light : .dark)
     }
 }

@@ -101,6 +101,7 @@ struct GIFStudioConfig {
 }
 
 enum GIFCreatorService {
+    private static let sharedCIContext = CIContext(options: [.useSoftwareRenderer: false])
     private static let colorSpace = CGColorSpaceCreateDeviceRGB()
 
     private struct ParticleSeed {
@@ -254,8 +255,7 @@ enum GIFCreatorService {
                 filter.setValue(config.contrast, forKey: kCIInputContrastKey)
                 filter.setValue(config.saturation, forKey: kCIInputSaturationKey)
                 if let out = filter.outputImage {
-                    let ciCtx = CIContext(options: [.useSoftwareRenderer: false])
-                    return ciCtx.createCGImage(out, from: ci.extent) ?? rawImg
+                    return Self.sharedCIContext.createCGImage(out, from: ci.extent) ?? rawImg
                 }
             }
         }

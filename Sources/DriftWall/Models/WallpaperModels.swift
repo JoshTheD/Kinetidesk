@@ -347,6 +347,10 @@ struct AppSettings: Codable, Equatable {
     var customThemes: [CustomThemePalette] = []
     var syncPresetsToTheme: Bool = true
     var sidebarWidgets: [SidebarWidgetID] = SidebarWidgetID.defaultWidgets
+    var reduceMotion: Bool = false
+    var highContrast: Bool = false
+    var largerControls: Bool = false
+    var showFocusRings: Bool = true
     var activeWallpaperByDisplay: [String: UUID] = [:]
 
     var activePalette: AppThemePalette {
@@ -396,6 +400,10 @@ struct AppSettings: Codable, Equatable {
         } else {
             sidebarWidgets = SidebarWidgetID.defaultWidgets
         }
+        reduceMotion = try c.decodeIfPresent(Bool.self, forKey: .reduceMotion) ?? false
+        highContrast = try c.decodeIfPresent(Bool.self, forKey: .highContrast) ?? false
+        largerControls = try c.decodeIfPresent(Bool.self, forKey: .largerControls) ?? false
+        showFocusRings = try c.decodeIfPresent(Bool.self, forKey: .showFocusRings) ?? true
         activeWallpaperByDisplay = try c.decodeIfPresent([String: UUID].self, forKey: .activeWallpaperByDisplay) ?? [:]
         lastSelectedDisplayKey = try c.decodeIfPresent(String.self, forKey: .lastSelectedDisplayKey) ?? "ALL"
     }

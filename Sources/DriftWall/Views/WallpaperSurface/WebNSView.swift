@@ -37,6 +37,7 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
       var nativeRAF = window.requestAnimationFrame.bind(window);
       var nativeCancelRAF = window.cancelAnimationFrame.bind(window);
       var pending = [];
+      var nextRafId = 1;
       var scheduledTimer = null;
       var scheduledRAF = null;
       var lastRun = 0;
@@ -47,7 +48,7 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
         lastRun = performance.now();
         var batch = pending.splice(0, pending.length);
         for (var i = 0; i < batch.length; i++) {
-          try { batch[i](ts); } catch (e) {}
+          try { batch[i].cb(ts); } catch (e) {}
         }
       }
 
@@ -74,9 +75,20 @@ final class WebWallpaperController: NSObject, WKNavigationDelegate {
       }
 
       window.requestAnimationFrame = function(cb) {
-        pending.push(cb);
+        var id = nextRafId++;
+        pending.push({ id: id, cb: cb });
         schedule();
-        return pending.length;
+        return id;
+      };
+
+      window.cancelAnimationFrame = function(id) {
+        for (var i = pending.length - 1; i >= 0; i--) {
+          if (pending[i].id === id) {
+            pending.splice(i, 1);
+            return;
+          }
+        }
+        try { nativeCancelRAF(id); } catch (e) {}
       };
 
       window.__dwSetState = function(paused, fps) {
