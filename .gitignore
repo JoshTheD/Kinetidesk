@@ -6,6 +6,7 @@ DerivedData/
 .swiftpm/
 desktop/node_modules/
 desktop/dist/
+community-api/node_modules/
 
 # macOS
 .DS_Store

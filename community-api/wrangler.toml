@@ -12,4 +12,4 @@ bucket_name = "kinetidesk-community"
 [[d1_databases]]
 binding = "DB"
 database_name = "kinetidesk-community-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "97bfafd8-8b5a-4279-810e-c2082fbafe05"
